@@ -4027,9 +4027,12 @@ dialog::backdrop {
 .analysis-result-preview th:first-child { text-align: left; }
 .export-progress { font-size: 12px; color: #215d43; }
 .export-error { position: absolute; right: 20px; top: 66px; z-index: 50; max-width: 400px; background: #fff2ee; padding: 14px; border: 1px solid #ce8b7a; border-radius: 10px; color: #8a2d21; }
-.builder-header { grid-template-columns: minmax(180px, 1fr) auto max-content; }
-.builder-header .publish-controls { width: max-content; }
-.editor-location { min-width: 0; }
+.builder-header { grid-template-columns: max-content minmax(0, 1fr) minmax(0, max-content); }
+.builder-header .publish-controls { width: 100%; flex-wrap: wrap; }
+@media (min-width: 1101px) {
+  .builder-header .export-job-status { flex-basis: 100%; order: 1; }
+}
+.editor-location { min-width: 0; flex-wrap: wrap; }
 .studio-workspace[data-analysis-workspace="true"] .studio-library-slot label { font-size: 14px; line-height: 1.5; }
 .studio-workspace[data-analysis-workspace="true"] .studio-library-slot input, .studio-workspace[data-analysis-workspace="true"] .studio-library-slot select { min-height: 40px; font-size: 14px; }
 .studio-workspace[data-analysis-workspace="true"] .studio-library-slot button { min-height: 36px; font-size: 13px; }
@@ -4341,3 +4344,59 @@ dialog::backdrop {
 .numeric-distribution-table { max-width: 100%; overflow-x: auto; }
 .numeric-distribution-table table { min-width: 360px; }
 .numeric-distribution-table caption { text-align: left; font-weight: 600; padding-block: 8px; }
+
+/* Compact editor header: every action remains reachable without widening the page. */
+@media (max-width: 1100px) {
+  .builder-header {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .builder-header .top-nav { grid-column: 1; grid-row: 1; min-width: 0; }
+  .builder-header .studio-brand strong { display: inline; }
+  .builder-header .editor-location { grid-column: 1; grid-row: 2; flex-wrap: wrap; padding: 0; }
+  .builder-header .publish-controls {
+    grid-column: 1;
+    grid-row: 3;
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .builder-header .studio-search-trigger { display: inline-flex; }
+  .builder-header .quick-edit-controls { display: flex; }
+  .builder-header .publish-controls > .header-plain-icon { display: inline-flex; }
+  .builder-header .studio-document-menu > .studio-menu-content,
+  .builder-header .studio-preview-menu > .studio-menu-content,
+  .builder-header .export-menu > div {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: min(320px, calc(100vw - 24px));
+    min-width: 0;
+    max-height: min(420px, calc(100dvh - 24px));
+    overflow-y: auto;
+    z-index: 100;
+  }
+  .builder-header summary:focus-visible { outline: 3px solid #458b67; outline-offset: 3px; }
+  .published-header__copy, .published-header__actions { min-width: 0; max-width: 100%; }
+  .published-header h1, .published-url-cue { overflow-wrap: anywhere; }
+  .published-url-cue { white-space: normal; }
+  .published-header__actions { flex-wrap: wrap; }
+}
+@media (max-width: 1100px) {
+  .builder-header .export-package-confirmation,
+  .builder-header .export-error,
+  .builder-header .export-job-status {
+    position: static;
+    z-index: auto;
+    flex: 1 1 100%;
+    max-width: 100%;
+    max-height: 25dvh;
+    overflow: auto;
+  }
+  .builder-header .export-package-confirmation strong,
+  .builder-header .export-package-confirmation small { white-space: normal; overflow: visible; text-overflow: clip; }
+}
