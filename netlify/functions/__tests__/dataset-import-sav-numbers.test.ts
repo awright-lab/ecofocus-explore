@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { handler } from "../dataset-import";
+import { legacyHandler as handler } from "../dataset-import";
 import { savNumbers } from "../../../src/features/data/__tests__/fixtures/savNumberFixture";
 const mocks = vi.hoisted(() => ({ set: vi.fn(), setJSON: vi.fn(), query: vi.fn(), connect: vi.fn(), release: vi.fn(), fallback: vi.fn(), fetch: vi.fn() }));
 vi.mock("@netlify/blobs", () => ({ connectLambda: vi.fn(), getStore: () => ({ set: mocks.set, setJSON: mocks.setJSON }) }));

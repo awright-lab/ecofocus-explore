@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { handler } from "../dataset-import";
+import { legacyHandler as handler } from "../dataset-import";
 import { sav, concat, numeric } from "../../../src/features/data/__tests__/fixtures/savCaseFixture";
 import { importDatasetForWorkspace } from "../../../src/features/data/importDatasetWorkspaceService";
 import { createReportRecord, normalizeDashboardWorkspace, saveDashboardWorkspace, workspaceStorageKey } from "../../../src/features/document/workspacePersistence";

@@ -38,30 +38,14 @@ describe("supabaseDatasetStore", () => {
     });
   });
 
-  it("uploads source files and upserts dataset metadata when configured", async () => {
+  it("does not send anonymous writes even if configured", async () => {
     vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon");
-    vi.stubEnv("VITE_SUPABASE_DATASET_BUCKET", "datasets");
-    vi.stubEnv("VITE_SUPABASE_DATASET_TABLE", "imported_datasets");
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, text: async () => "" })
-      .mockResolvedValueOnce({ ok: true, json: async () => [{ id: "record_1" }] });
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-
     const result = await storeImportedDatasetInSupabase(new File(["a,b"], "test.csv"), dataset());
-
-    expect(result.stored).toBe(true);
-    expect(result.dataset.sourceType).toBe("supabase");
-    expect(result.dataset.remote).toMatchObject({
-      provider: "supabase",
-      bucket: "datasets",
-      recordId: "record_1"
-    });
-    expect(result.dataset.importStatus).toMatchObject({
-      status: "ready",
-      label: "Uploaded and ready"
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.stored).toBe(false);
+    expect(result.warning).toMatch(/disabled/i);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
-
