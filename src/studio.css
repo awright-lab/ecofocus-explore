@@ -4027,9 +4027,12 @@ dialog::backdrop {
 .analysis-result-preview th:first-child { text-align: left; }
 .export-progress { font-size: 12px; color: #215d43; }
 .export-error { position: absolute; right: 20px; top: 66px; z-index: 50; max-width: 400px; background: #fff2ee; padding: 14px; border: 1px solid #ce8b7a; border-radius: 10px; color: #8a2d21; }
-.builder-header { grid-template-columns: minmax(180px, 1fr) auto max-content; }
-.builder-header .publish-controls { width: max-content; }
-.editor-location { min-width: 0; }
+.builder-header { grid-template-columns: max-content minmax(0, 1fr) minmax(0, max-content); }
+.builder-header .publish-controls { width: 100%; flex-wrap: wrap; }
+@media (min-width: 1101px) {
+  .builder-header .export-job-status { flex-basis: 100%; order: 1; }
+}
+.editor-location { min-width: 0; flex-wrap: wrap; }
 .studio-workspace[data-analysis-workspace="true"] .studio-library-slot label { font-size: 14px; line-height: 1.5; }
 .studio-workspace[data-analysis-workspace="true"] .studio-library-slot input, .studio-workspace[data-analysis-workspace="true"] .studio-library-slot select { min-height: 40px; font-size: 14px; }
 .studio-workspace[data-analysis-workspace="true"] .studio-library-slot button { min-height: 36px; font-size: 13px; }

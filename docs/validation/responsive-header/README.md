@@ -1,10 +1,18 @@
 # Responsive header validation
 
-## Current integration review
+## Runner fixture update
+
+Desktop checks measure every visible button, menu trigger, select, and input at 1101, 1280, 1440, and 1920 pixels, checking viewport bounds and pairwise overlap and recording their rectangles in the results.
+
+On December 2, 2026, the production build and full Chromium runner passed with these changes. All ten lifecycle and viewport combinations passed their menu bounds, hit tests, and Escape/focus checks; no browser errors or external requests were recorded. The build reported its existing large-chunk warning. Output was written outside the repository.
+
+The original synthetic demo report remains the fixture for layout, navigation, and viewer checks. PDF lifecycle checks switch to a separate synthetic report containing the demo page’s non-chart elements, with its analysis tiles removed. This preserves PDF preflight: the demo’s horizontal chart labels do not fit, while the separate report can reach rasterization. If an export fails before rasterization, the runner reports the visible export error immediately instead of waiting for a rasterization timeout. Lifecycle checks cover running, canceling, canceled, error, and completed notices at 390×400 and native 200% zoom; the completed notice uses a JSON export after the PDF error.
+
+## Previous integration review
 
 Integrated PR17 main `21b7cb05362767ff66b79c7948c042761ac69008` into the PR18 branch, retaining the shared export-job lock, progress, cancellation, and terminal-notice dismissal. The compact header also places `.export-job-status` in normal flow with normal stacking so it cannot sit above centered menus as a bottom-fixed overlay. Five added component regressions check that menu Escape preserves each shared status and its export locks/callbacks.
 
-The revised runner uses shared status, exercises running/canceling/canceled/error/complete notices at 390×400 and native 200% zoom, and hit-tests enabled menu actions in addition to checking bounding boxes. New output defaults to `docs/validation/responsive-header/integrated/` (override with `HEADER_OUTPUT_DIR`) to keep the historical captures below intact. The revised runner has passed syntax checking but **has not been executed on this integrated revision**: the earlier cloud browser-launch denial remains in effect and was not retried. The old screenshots/results do not verify the combined header/export behavior.
+The revised runner uses shared status, exercises running/canceling/canceled/error/complete notices at 390×400 and native 200% zoom, and hit-tests enabled menu actions in addition to checking bounding boxes. New output defaults to `docs/validation/responsive-header/integrated/` (override with `HEADER_OUTPUT_DIR`) to keep the historical captures below intact. At the time of this earlier review, the runner had only passed syntax checking; the old screenshots/results do not verify the combined header/export behavior.
 
 Focused integration tests: **79 tests passed in 8 files**. Broad integration suite: **5,731 passed, 3 skipped; 425 files passed, 1 skipped; 358.79 seconds**, using two workers and excluding the six `**/snowflake*.test.ts` files. This is not an unrestricted full-suite pass. Typecheck, production build (existing large-chunk warning), CRLF-aware diff checks and runner syntax checks passed. Independent source review found no blocker. No new Snowflake tests or live-provider checks. Dependencies for these independent runs used exact direct versions from the existing lockfile in a separate temporary installation, excluding unused Netlify CLI; this is not full npm-ci/transitive-lock validation.
 

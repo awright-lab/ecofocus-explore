@@ -16,7 +16,12 @@ try {
   const {initialDashboard}=await ssr.ssrLoadModule('/src/features/document/documentSeeds.ts');
   const p=await ssr.ssrLoadModule('/src/features/document/workspacePersistence.ts');
   const draft=structuredClone(initialDashboard); draft.title='Synthetic responsive report';
-  const workspace=p.createPublishedSnapshot(p.normalizeDashboardWorkspace({reports:[p.createReportRecord(draft)]}),draft).workspace;
+  // Keep the demo intact for layout and viewer checks. Its dense chart fails PDF
+  // preflight, so use a separate text-only synthetic report for lifecycle tests.
+  const exportDraft=structuredClone(draft);
+  exportDraft.id='synthetic_export_lifecycle'; exportDraft.title='Synthetic export lifecycle report';
+  exportDraft.pages=exportDraft.pages.slice(0,1).map(page=>({...page,tiles:[]}));
+  const workspace=p.createPublishedSnapshot(p.normalizeDashboardWorkspace({reports:[p.createReportRecord(draft),p.createReportRecord(exportDraft)]}),draft).workspace;
   let payload; globalThis.window={localStorage:{setItem:(_k,v)=>{payload=v;}}};
   try { assert.equal(p.saveDashboardWorkspace(workspace),true); } finally { delete globalThis.window; }
   app=await preview({root:process.cwd(),preview:{host:'127.0.0.1',port:5196,strictPort:true},logLevel:'error'});
@@ -41,7 +46,7 @@ try {
   await page.goto(`http://127.0.0.1:5196/#/reports/${draft.id}`);await page.locator('.builder-header').waitFor();
   const capture=process.env.HEADER_BASELINE==='1';
   const header=page.locator('.builder-header');
-  const measure=async()=>header.evaluate(el=>{const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};const selectors=['.top-nav','.editor-location','.publish-controls'];return {viewport:innerWidth,header:rect(el),groups:selectors.map(s=>({name:s,...rect(el.querySelector(s))})),actions:[...el.querySelectorAll('.publish-controls > button,.publish-controls > details,.publish-controls > .export-package-confirmation,.publish-controls > .export-error,.publish-controls > .export-job-status,.publish-controls > .quick-edit-controls')].filter(e=>getComputedStyle(e).display!=='none').map(e=>({name:e.getAttribute('aria-label')||e.textContent.trim().slice(0,45),...rect(e)}))};});
+  const measure=async()=>header.evaluate(el=>{const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};const selectors=['.top-nav','.editor-location','.publish-controls'];return {viewport:innerWidth,header:rect(el),groups:selectors.map(s=>({name:s,...rect(el.querySelector(s))})),actions:[...el.querySelectorAll('button,summary,select,input')].filter(e=>{const r=e.getBoundingClientRect(),style=getComputedStyle(e);const menu=e.closest('details');return (!menu||(e.tagName==='SUMMARY'&&e.parentElement===menu))&&r.width>0&&r.height>0&&style.visibility!=='hidden'&&style.display!=='none';}).map(e=>({name:e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent.trim().slice(0,45),...rect(e)}))};});
   const narrow=await measure();await page.screenshot({path:join(out,capture?'before-narrow.png':'after-narrow.png')});
   if(capture){await page.setViewportSize({width:1280,height:900});await worker.evaluate(async()=>{const [tab]=await chrome.tabs.query({url:'http://127.0.0.1/*'});await chrome.tabs.setZoom(tab.id,2);});await page.waitForFunction(()=>devicePixelRatio===2);const zoom=await measure();await page.screenshot({path:join(out,'before-zoom-200.png')});await writeFile(join(out,'before.json'),JSON.stringify({narrow,zoom},null,2));}
   else {
@@ -53,7 +58,7 @@ try {
     const beforeExport=await page.evaluate(key=>localStorage.getItem(key),p.workspaceStorageKey);const exportMenu=page.locator('details.export-menu');await exportMenu.locator('summary').click();const download=page.waitForEvent('download');await exportMenu.getByRole('button',{name:'JSON package'}).click();const file=await download;assert.match(file.suggestedFilename(),/\.json$/);assert.equal(await page.evaluate(key=>localStorage.getItem(key),p.workspaceStorageKey),beforeExport);await page.locator('.export-job-status').filter({hasText:'download initiated'}).waitFor();within(await measure());await exportMenu.locator('summary').focus();await page.keyboard.press('Escape');
     await page.setViewportSize({width:390,height:400});within(await measure());await page.screenshot({path:join(out,'after-short.png')});await page.locator('details.export-menu summary').click();const shortMenu=await page.locator('details.export-menu > div').boundingBox();assert.ok(shortMenu&&shortMenu.y>=0&&shortMenu.y+shortMenu.height<=401);await page.keyboard.press('Escape');
     await page.setViewportSize({width:1280,height:900});await worker.evaluate(async()=>{const [tab]=await chrome.tabs.query({url:'http://127.0.0.1/*'});await chrome.tabs.setZoom(tab.id,2);});await page.waitForFunction(()=>devicePixelRatio===2);const zoom=await measure();within(zoom);await page.screenshot({path:join(out,'after-zoom-200.png')});await page.locator('details.export-menu summary').focus();await page.keyboard.press('Enter');const zoomMenu=await page.locator('details.export-menu > div').boundingBox();const vh=await page.evaluate(()=>innerHeight);assert.ok(zoomMenu&&zoomMenu.y>=0&&zoomMenu.y+zoomMenu.height<=vh+1);await page.keyboard.press('Escape');assert.equal(await page.locator('details.export-menu summary').evaluate(el=>el===document.activeElement),true);
-    await worker.evaluate(async()=>{const [tab]=await chrome.tabs.query({url:'http://127.0.0.1/*'});await chrome.tabs.setZoom(tab.id,1);});await page.waitForFunction(()=>devicePixelRatio===1);await page.setViewportSize({width:1440,height:900});within(await measure());await page.screenshot({path:join(out,'after-desktop.png')});await page.setViewportSize({width:390,height:600});await page.evaluate(path=>location.hash=path,workspace.publishedSnapshots[0].viewerPath);await page.getByRole('button',{name:'Back to draft'}).waitFor();const viewer=await page.locator('.published-header').evaluate(el=>{const e=el.getBoundingClientRect(),b=el.querySelector('button').getBoundingClientRect();return {right:e.right,buttonRight:b.right,viewport:innerWidth};});assert.ok(viewer.buttonRight<=viewer.viewport+1);await page.screenshot({path:join(out,'after-viewer.png')});await page.getByRole('button',{name:'Back to draft'}).click();await page.getByRole('button',{name:'Find a tool'}).waitFor();const noticeStates = [];
+    await worker.evaluate(async()=>{const [tab]=await chrome.tabs.query({url:'http://127.0.0.1/*'});await chrome.tabs.setZoom(tab.id,1);});await page.waitForFunction(()=>devicePixelRatio===1);const desktops={};for(const width of [1101,1280,1440,1920]){await page.setViewportSize({width,height:900});desktops[width]=await measure();within(desktops[width]);if(width===1440)await page.screenshot({path:join(out,'after-desktop.png')});}await page.setViewportSize({width:390,height:600});await page.evaluate(path=>location.hash=path,workspace.publishedSnapshots[0].viewerPath);await page.getByRole('button',{name:'Back to draft'}).waitFor();const viewer=await page.locator('.published-header').evaluate(el=>{const e=el.getBoundingClientRect(),b=el.querySelector('button').getBoundingClientRect();return {right:e.right,buttonRight:b.right,viewport:innerWidth};});assert.ok(viewer.buttonRight<=viewer.viewport+1);await page.screenshot({path:join(out,'after-viewer.png')});await page.getByRole('button',{name:'Back to draft'}).click();await page.getByRole('button',{name:'Find a tool'}).waitFor();const noticeStates = [];
     async function dismissNotice() {
       const dismiss = page.getByRole('button', {name:'Dismiss export notice'});
       if (await dismiss.count()) {
@@ -94,6 +99,16 @@ try {
       if (!await menu.evaluate(el => el.open)) await menu.locator('summary').click();
       await menu.getByRole('button', {name:'PDF document (.pdf)'}).click();
     }
+    // Switch only after all layout and published-viewer checks use the demo.
+    await page.evaluate(id=>location.hash=`#/reports/${id}`,exportDraft.id);
+    await page.waitForFunction(id=>document.querySelector('select[aria-label="Switch report"]')?.value===id,exportDraft.id);
+    // The route updates the editor before its debounced workspace save. Wait
+    // for that save before taking the byte-for-byte export baseline.
+    await page.waitForFunction(({key,id})=>{
+      const stored=localStorage.getItem(key);
+      return stored && JSON.parse(stored).activeReportId===id &&
+        document.querySelector('.workspace-save-state.saved');
+    },{key:p.workspaceStorageKey,id:exportDraft.id});
     for (const size of ['short', 'zoom-200']) {
       await dismissNotice();
       if (size === 'short') await page.setViewportSize({width:390,height:400});
@@ -104,7 +119,15 @@ try {
       }
       const stored = await page.evaluate(key=>localStorage.getItem(key), p.workspaceStorageKey), downloadCount = downloads.length;
       await page.evaluate(()=>{window.__holdRaster=true;window.__rasterStarted=0;});
-      await launchPdf(); await page.waitForFunction(()=>window.__rasterStarted>0);
+      await launchPdf();
+      const rasterOutcome = await page.waitForFunction(() => {
+        const error = document.querySelector('.export-job-status[role="alert"], .export-error');
+        if (error) return {error: error.innerText};
+        if (window.__rasterStarted > 0) return {started: true};
+        return false;
+      });
+      const outcome = await rasterOutcome.jsonValue();
+      if (outcome.error) throw new Error(`PDF export failed before rasterization: ${outcome.error}`);
       assert.equal(await page.getByRole('button',{name:'Dismiss export notice'}).count(),0);
       await checkNoticeMenus(`${size}-running`);
       await page.getByRole('button',{name:'Cancel export'}).focus();await page.keyboard.press('Enter');
@@ -124,6 +147,6 @@ try {
       assert.equal(downloads.length,downloadCount+1);await checkNoticeMenus(`${size}-complete`);await dismissNotice();
       assert.equal(await page.evaluate(key=>localStorage.getItem(key), p.workspaceStorageKey),stored);
     }
-    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);await writeFile(join(out,'results.json'),JSON.stringify({browser:context.browser().version(),production:true,narrow,zoom,viewer,short:true,desktop:true,jsonDownloadAndStorageUnchanged:true,keyboardAndFocus:true,sharedNoticeStates:noticeStates,menuOcclusionChecked:true,external,errors},null,2));
+    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);await writeFile(join(out,'results.json'),JSON.stringify({browser:context.browser().version(),production:true,narrow,zoom,viewer,short:true,desktops,jsonDownloadAndStorageUnchanged:true,keyboardAndFocus:true,sharedNoticeStates:noticeStates,menuOcclusionChecked:true,external,errors},null,2));
   }
 } finally {if(context)await context.close();if(app)await new Promise(resolve=>app.httpServer.close(resolve));await ssr.close();await rm(temp,{recursive:true,force:true});}
