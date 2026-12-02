@@ -32,7 +32,7 @@ async function loadDatasetRows(datasetId: string) {
   return result.rows.map((row: { row_data: Record<string, string> }) => row.row_data);
 }
 
-export const handler: Handler = async (event) => {
+export const legacyHandler: Handler = async (event) => {
   if (event.httpMethod !== "POST") {
     return errorResponse(405, "Method not allowed. Use POST.");
   }
@@ -74,3 +74,6 @@ export const handler: Handler = async (event) => {
     return errorResponse(500, "Imported dataset query failed.", [error instanceof Error ? error.message : "Unknown error"]);
   }
 };
+
+// Ownerless legacy data remains quarantined until an explicit, verified recovery.
+export const handler: Handler = async () => ({ statusCode: 410, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify({ error: "Legacy ownerless study access is disabled." }) });

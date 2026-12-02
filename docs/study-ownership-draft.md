@@ -1,0 +1,19 @@
+# Study ownership boundary — draft
+
+This draft adds an isolated `owned-studies` HTTP boundary. It validates an RS256 bearer token against the configured issuer, audience and JWKS; the server takes the owner from the verified issuer and subject. It generates study IDs, scopes list/read/update and source-file retrieval by both owner values, and returns 404 for foreign or unknown IDs. A single PostgreSQL row atomically saves the study and its source file. Both the JSON study and source file are limited to 64 KiB; larger imports are out of scope. It does not accept client-selected owners or IDs for creation. No production credentials, data or migrations were used.
+
+The legacy Netlify import, field and query HTTP handlers return 410. Their internal legacy routines remain available to existing parser regression tests, but are not the exported HTTP handlers. The browser's anonymous Supabase write path is disabled and falls back to local storage. This change intentionally interrupts existing remote import/query behavior until an owner-aware replacement is integrated. It does not delete legacy data or guess who owns it. A separately reviewed, explicitly verified recovery procedure is needed for old records and files.
+
+## Test evidence and limitations
+
+An opt-in integration test uses a disposable local PostgreSQL database, an in-process synthetic token issuer/JWKS, HTTP, and Chromium. It exercises two different synthetic signed identities and an anonymous client. It checks owner creation/list/update, exact study and file retrieval after a browser reload, denial to a second identity and signed-out caller, forged owner/ID inputs, token tampering and wrong audience, owner-file integrity after denied writes, same harness browser switching identities, the 64 KiB file limit, and the three disabled legacy HTTP routes. It inserts an ownerless legacy record and confirms it is retained. The standalone anonymous Supabase adapter test confirms the application makes no anonymous upload request.
+
+This is **not** an end-to-end test of the production application: the browser test uses a small synthetic client and signed test tokens, not an application login flow. Current main has no account sign-in UI, saved-study integration, or account-scoped browser workspace; its localStorage fallback is shared within a browser profile. No test establishes isolation for the existing application across account switching. The isolated test requires explicit local DB and Chromium settings and refuses any database URL other than 127.0.0.1 with database name `synthetic`.
+
+## Before release
+
+- Integrate a reviewed identity provider, sign-in/session handling and account-scoped application workspace, and exercise the real UI with two accounts and a signed-out session. Establish session expiry, logout and token renewal behavior.
+- Review issuer/JWKS configuration, token lifetime, database privileges, request and storage quotas, data retention, and operational monitoring. The service is unavailable unless `STUDY_AUTH_ISSUER`, `STUDY_AUTH_AUDIENCE`, `STUDY_AUTH_JWKS_URL` and a database are configured.
+- Audit and revoke any existing anonymous/public policies and grants in external Supabase buckets and tables independently. Disabling application code cannot revoke direct access to an already-permissive external service. Audit access to existing Netlify Blob stores and other live-data routes as well.
+- Design and test verified ownerless-data recovery; do not automatically assign old records by ID, filename, browser storage or client claims. Restore remote study features only through owner-aware APIs. Integrate account-scoped local caches and prevent cross-account fallback leaks.
+- Implement and validate the actual import/analysis workflow before calling this a usable saved-study feature. The new endpoint stores a supplied study and file; it does not parse CSV or connect to existing analytics.
