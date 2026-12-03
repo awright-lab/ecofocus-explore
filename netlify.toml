@@ -1,16 +1,12 @@
 [build]
-  command = "npm run build"
-  publish = "dist"
-  functions = "netlify/functions"
+command = "node materialize.mjs"
+publish = "preview-output/dist"
+functions = "preview-output/functions"
 
-[dev]
-  framework = "vite"
-  command = "npm run dev:vite"
-  targetPort = 5173
-  port = 8888
-  publish = "dist"
+[functions]
+node_bundler = "zisi"
 
 [[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+from = "/*"
+to = "/index.html"
+status = 200
