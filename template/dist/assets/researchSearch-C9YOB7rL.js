@@ -1,0 +1,1 @@
+function n(e){return e.normalize("NFKD").replace(new RegExp("\\p{M}","gu"),"").toLowerCase()}function u(e){const t=[...new Set(n(e).match(/[\p{L}\p{N}_]+/gu)??[])];return o=>{if(!t.length)return!0;const c=n(o.filter(r=>typeof r=="string").join(" "));return t.every(r=>c.includes(r))}}export{u as r};
