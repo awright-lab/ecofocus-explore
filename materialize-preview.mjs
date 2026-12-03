@@ -22,5 +22,16 @@ async function replace(dir) {
   }
 }
 await replace(output);
+const servicePath = join(output, "functions/owned-studies/service.cjs");
+let service = await readFile(servicePath, "utf8");
+function once(from, to) {
+  if (service.split(from).length !== 2) throw new Error("The reviewed preview service changed.");
+  service = service.replace(from, to);
+}
+once("new esm_default.Pool({ connectionString, max: 2 })",
+     'new esm_default.Pool(require("./preview-db-trust.cjs").poolOptions(connectionString))');
+once("  } catch {\n    return unavailable();\n  }\n};\n// Annotate the CommonJS export names",
+     '  } catch (error) {\n    console.warn("study preview: " + require("./preview-db-trust.cjs").classify(error));\n    return unavailable();\n  }\n};\n// Annotate the CommonJS export names');
+await writeFile(servicePath, service);
 if (refCount < 3 || keyCount < 1) throw new Error("Preview template is incomplete.");
 console.log("Study Library preview bundle ready.");
