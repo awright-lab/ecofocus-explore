@@ -1076,7 +1076,7 @@ export function WorkspaceHome({
         {backupFeedback && <p className="workspace-backup-feedback" role={backupFeedback.failed ? "alert" : "status"}>{backupFeedback.text}</p>}
         {isSavingNavigation && <p className="workspace-backup-feedback" role="status">Saving workspace before opening...</p>}
         {serverStudyMode ? <p role="status">Study files are stored for this account. Report and workspace saving are not available in this local experiment.</p> : <><WorkspaceStoragePanel workspace={workspace} /><WorkspaceBackupInspector workspace={workspace} /></>}
-        {showLocalCsvImport && !importCopyReview && <LocalCsvImportDialog serverMode={serverStudyMode} studies={serverStudyMode ? [] : workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addLocalCsvStudy} onSaveResumable={saveResumablePreview} onClose={() => setShowLocalCsvImport(false)} />}
+        {showLocalCsvImport && !importCopyReview && <LocalCsvImportDialog serverMode={serverStudyMode} studies={serverStudyMode ? [] : workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addLocalCsvStudy} onSaveResumable={saveResumablePreview} onSaveDirectCsv={() => { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }} onClose={() => setShowLocalCsvImport(false)} />}
         {importCopyReview && <LocalCsvImportDialog key={importCopyReview.dataset.id} initialDataset={importCopyReview.dataset} importNotice={importCopyReview.notice} studies={workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addReviewedLocalStudy} onClose={closeImportCopyReview} />}
         <input
           ref={fileInputRef}

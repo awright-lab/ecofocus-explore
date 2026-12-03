@@ -1,3 +1,4 @@
+import { DirectCsvPreviewPanel, isDirectCsvPreviewMode } from "../sessionAdapter/DirectCsvPreviewPanel";
 import { useEffect, useRef, useState } from "react";
 import { checkBatchedCopy, crossTabServerStudy, isPagedStudy, listServerStudiesPage, loadStudyHistory, openServerStudy, recoverBatchedFinalize, recoverServerSave, restoreBatchedCopy, summarizeServerStudy, type ColumnSummary, type OpenedStudy } from "./serverStudyLibrary";
 import { CrossTabPanel } from "./CrossTabPanel";
@@ -136,6 +137,7 @@ export function ServerStudyLibrary({ refresh }: { refresh: number }) {
     {pendingBatch && <p>A batched save has not been confirmed. <button type="button" disabled={recovering} onClick={() => void recoverBatch()}>Check pending batched save</button></p>}
     {isLocalResumableMode() && pendingCopy && <p>A copy has not been confirmed. <button type="button" disabled={recovering} onClick={() => void checkCopy()}>Check copy</button></p>}
     <StudyLibraryDiscovery loadPage={listServerStudiesPage} refresh={`${refresh}:${listRevision}`} onOpen={id => void open(id)} />
+    {isDirectCsvPreviewMode() && <DirectCsvPreviewPanel key={refresh} libraryOnly />}
     {opened && <section aria-label="Opened study" aria-busy={pageLoading}><h3>{opened.title}</h3>{isPagedStudy(opened) ? <>
       <p>{opened.rowCount} rows · {opened.headers.length} fields</p>
       <p ref={pageStatus} tabIndex={-1}>Rows {opened.start+1}–{opened.start+opened.rows.length} · Page {opened.page+1} of {opened.pageCount}</p>
