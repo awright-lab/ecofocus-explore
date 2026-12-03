@@ -242,7 +242,7 @@ function selectRepresentativePreviewRows(
     .map((item) => item.row);
 }
 
-function normalizeMatrix(matrix: string[][]): { headers: string[]; rows: string[][]; headerNotes: string[] } | null {
+export function normalizeMatrix(matrix: string[][]): { headers: string[]; rows: string[][]; headerNotes: string[] } | null {
   if (matrix.length < 2) return null;
   const headerIndex = matrix.findIndex((row) => row.some((cell) => cell.trim().length > 0));
   if (headerIndex < 0 || headerIndex >= matrix.length - 1) return null;
@@ -271,8 +271,8 @@ function normalizeMatrix(matrix: string[][]): { headers: string[]; rows: string[
   return { headers, rows, headerNotes };
 }
 
-function parseCsvImport(text: string, limits?: DatasetImportLimits): ParsedTabularData | null {
-  const normalized = normalizeMatrix(parseCsv(text, limits));
+function parseCsvMatrix(matrix: string[][]): ParsedTabularData | null {
+  const normalized = normalizeMatrix(matrix);
   if (!normalized) return null;
   return {
     ...normalized,
@@ -287,6 +287,20 @@ function parseCsvImport(text: string, limits?: DatasetImportLimits): ParsedTabul
       "CSV is metadata-light; review labels, roles, filters, banners, and measures before deeper analysis."
     ]
   };
+}
+
+function parseCsvImport(text: string, limits?: DatasetImportLimits): ParsedTabularData | null {
+  return parseCsvMatrix(parseCsv(text, limits));
+}
+
+export function importBoundedCsvRows(matrix: string[][], fileName: string, limits: DatasetImportLimits): DatasetImportResult {
+  try {
+    const parsed = parseCsvMatrix(matrix);
+    if (!parsed) return { error: "CSV import needs a header row and at least one data row." };
+    parsed.metadata.parserNotes.push("Decoded CSV text as UTF-8.");
+    checkExpandedRows(parsed, limits);
+    return { dataset: buildDataset({ name: fileName }, "csv", parsed) };
+  } catch (error) { return { error: error instanceof Error ? error.message : "Dataset import failed." }; }
 }
 
 function checkExpandedRows(parsed: ParsedTabularData, limits?: DatasetImportLimits) {

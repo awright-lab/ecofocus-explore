@@ -5,6 +5,9 @@ import { createManagedSourceRequests,managedConnectionTarget,managedInspectionTa
 import { readManagedVerification,readManagedInspection,managedResponseError,managedFailureDiagnostics } from "./managedSourceResponse";
 import { WorkspaceBackupInspector } from "./WorkspaceBackupInspector";
 import { LocalCsvImportDialog } from "./LocalCsvImportDialog";
+import { isServerStudyLibraryMode } from "../sessionAdapter/sessionAdapter";
+import { SaveConfirmationPending, saveResumableLocal, saveServerStudy } from "../serverStudyLibrary/serverStudyLibrary";
+import { ServerStudyLibrary } from "../serverStudyLibrary/ServerStudyLibrary";
 import { WorkspaceStoragePanel } from "./WorkspaceStoragePanel";
 import { WorkspaceBackupButton } from "../document/WorkspaceBackupButton";
 import {
@@ -314,6 +317,8 @@ export function WorkspaceHome({
   workspace: DashboardWorkspace;
   onWorkspaceChange: (workspace: DashboardWorkspace) => void;
 }) {
+  const serverStudyMode = isServerStudyLibraryMode();
+  const [serverStudyRefresh, setServerStudyRefresh] = useState(0);
   const saveDashboardWorkspace = workspaceSaveSession.save;
   const saveDashboardWorkspaceAsync = workspaceSaveSession.saveAsync;
   const [isSavingNavigation, setIsSavingNavigation] = useState(false);
@@ -555,6 +560,7 @@ export function WorkspaceHome({
   }
 
   async function handleImportFile(file: File | undefined) {
+    if (serverStudyMode) { setImportFeedback({ tone: "error", label: "Use Import CSV for the account-backed study library." }); return; }
     if (importInFlight.current || importCopyReview || showLocalCsvImport) return;
     if (!file) return;
     importInFlight.current=true;
@@ -615,7 +621,18 @@ export function WorkspaceHome({
     }
   }
 
-  async function addLocalCsvStudy(dataset: ImportedDatasetRecord) {
+  async function addLocalCsvStudy(dataset: ImportedDatasetRecord, sourceFile?: File, saveKey?: string) {
+    if (serverStudyMode) {
+      if (!sourceFile || !saveKey || !importOwnerMounted.current) throw new Error("Choose the source CSV again.");
+      try { await saveServerStudy(dataset, sourceFile, saveKey); }
+      catch (error) {
+        // The server may have committed even though the acknowledgement was lost.
+        if (error instanceof SaveConfirmationPending && importOwnerMounted.current) { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }
+        throw error;
+      }
+      if (importOwnerMounted.current) { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }
+      return true;
+    }
     if (!importOwnerMounted.current) throw new Error("The workspace was closed. Reopen local import to add this study.");
     const identityIssue=newImportIdentityIssue(workspaceRef.current,dataset.id);
     if(identityIssue)throw new Error(identityIssue.replace("was kept for recovery", "remains in this import review"));
@@ -629,6 +646,13 @@ export function WorkspaceHome({
       label: saved ? `${dataset.title} was imported locally and saved.` : `${dataset.title} was added locally, but saving failed. Keep this session open and retry saving.`,
     });
     return saved;
+  }
+
+  async function saveResumablePreview(file: File) {
+    if (!serverStudyMode || !importOwnerMounted.current) throw new Error("Choose the source CSV again.");
+    await saveResumableLocal(file);
+    if (importOwnerMounted.current) { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }
+    return true;
   }
 
   async function addReviewedLocalStudy(dataset:ImportedDatasetRecord){
@@ -996,7 +1020,7 @@ export function WorkspaceHome({
           onClick={() => setHomeSection("data")}
         >
           <Database size={18} />
-          Study library<span>{importedDatasets.length}</span>
+          Study library{!serverStudyMode && <span>{importedDatasets.length}</span>}
         </button>
         <div className="studio-nav-divider" />
         <button type="button" onClick={openExample} disabled={isSavingNavigation}>
@@ -1010,7 +1034,7 @@ export function WorkspaceHome({
         </button>
         <div className="studio-home-nav-note">
           <span className="studio-live-dot" />
-          Local workspace<small>Saved on this browser</small>
+          {serverStudyMode ? <>Study library<small>Account-backed experiment</small></> : <>Local workspace<small>Saved on this browser</small></>}
         </div>
       </aside>
       <div className="studio-home-main">
@@ -1023,8 +1047,8 @@ export function WorkspaceHome({
             </strong>
           </div>
           <div className="workspace-home-header__actions">
-            <button type="button" className="workspace-home-secondary" disabled={isImporting} onClick={() => setShowLocalCsvImport(true)}>Import local CSV or SPSS</button>
-            <WorkspaceBackupButton getWorkspace={() => workspaceRef.current} className="workspace-home-secondary" onFeedback={(text, failed) => setBackupFeedback({text, failed})} />
+            <button type="button" className="workspace-home-secondary" disabled={isImporting} onClick={() => setShowLocalCsvImport(true)}>{serverStudyMode ? "Import CSV" : "Import local CSV or SPSS"}</button>
+            {!serverStudyMode && <><WorkspaceBackupButton getWorkspace={() => workspaceRef.current} className="workspace-home-secondary" onFeedback={(text, failed) => setBackupFeedback({text, failed})} />
             <button
               type="button"
               className="workspace-home-secondary"
@@ -1046,14 +1070,13 @@ export function WorkspaceHome({
             >
               <Plus size={16} />
               New report
-            </button>
+            </button></>}
           </div>
         </header>
         {backupFeedback && <p className="workspace-backup-feedback" role={backupFeedback.failed ? "alert" : "status"}>{backupFeedback.text}</p>}
         {isSavingNavigation && <p className="workspace-backup-feedback" role="status">Saving workspace before opening...</p>}
-        <WorkspaceStoragePanel workspace={workspace} />
-        <WorkspaceBackupInspector workspace={workspace} />
-        {showLocalCsvImport && !importCopyReview && <LocalCsvImportDialog studies={workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addLocalCsvStudy} onClose={() => setShowLocalCsvImport(false)} />}
+        {serverStudyMode ? <p role="status">Study files are stored for this account. Report and workspace saving are not available in this local experiment.</p> : <><WorkspaceStoragePanel workspace={workspace} /><WorkspaceBackupInspector workspace={workspace} /></>}
+        {showLocalCsvImport && !importCopyReview && <LocalCsvImportDialog serverMode={serverStudyMode} studies={serverStudyMode ? [] : workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addLocalCsvStudy} onSaveResumable={saveResumablePreview} onClose={() => setShowLocalCsvImport(false)} />}
         {importCopyReview && <LocalCsvImportDialog key={importCopyReview.dataset.id} initialDataset={importCopyReview.dataset} importNotice={importCopyReview.notice} studies={workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addReviewedLocalStudy} onClose={closeImportCopyReview} />}
         <input
           ref={fileInputRef}
@@ -2105,6 +2128,7 @@ export function WorkspaceHome({
                   </div>
                 </section>
               )}
+              {serverStudyMode ? <ServerStudyLibrary refresh={serverStudyRefresh} /> : <>
               <div className="workspace-library-tools">
                 <label>Find a study<input type="search" aria-label="Search studies" placeholder="Study, file or question name" value={studySearch} onChange={(event) => setStudySearch(event.target.value)} /></label>
                 <label>Show<select aria-label="Study readiness" value={studyFilter} onChange={(event) => setStudyFilter(event.target.value as typeof studyFilter)}><option value="all">All studies</option><option value="ready">Ready to analyze</option><option value="incomplete">Needs respondent data</option></select></label>
@@ -2214,7 +2238,7 @@ export function WorkspaceHome({
                     workspace dataset and initial field catalog.
                   </p>
                 </div>
-              )}
+              )}</>}
             </section>
           )}
         </section>

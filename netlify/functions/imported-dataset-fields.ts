@@ -66,7 +66,7 @@ function fieldFromRow(row: ImportedDatasetFieldRow): ImportedDatasetField {
   };
 }
 
-export const handler: Handler = async (event) => {
+export const legacyHandler: Handler = async (event) => {
   if (event.httpMethod !== "GET") {
     return errorResponse(405, "Method not allowed. Use GET.");
   }
@@ -145,3 +145,6 @@ export const handler: Handler = async (event) => {
     return errorResponse(500, "Imported dataset field lookup failed.", [error instanceof Error ? error.message : "Unknown error"]);
   }
 };
+
+// Ownerless legacy data remains quarantined until an explicit, verified recovery.
+export const handler: Handler = async () => ({ statusCode: 410, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify({ error: "Legacy ownerless study access is disabled." }) });

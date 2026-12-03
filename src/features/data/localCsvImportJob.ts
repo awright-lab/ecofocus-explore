@@ -19,6 +19,7 @@ export interface LocalFileImportOptions {
   signal: AbortSignal;
   onProgress?: (progress: LocalCsvProgress) => void;
   createWorker?: () => LocalCsvWorker;
+  boundedCsv?: boolean;
 }
 export function runLocalCsvImport(file: File, options: LocalFileImportOptions): Promise<ImportedDatasetRecord> {
   return runLocalFileImport(file, "csv", options);
@@ -98,7 +99,7 @@ function runLocalFileImport(file: File, format: "csv" | "sav", options: LocalFil
         } catch (error) { finish(error instanceof Error ? error : new Error("Local import failed. No study was added.")); }
       };
       armTimeout();
-      worker.postMessage({ type: "start", file, name: file.name });
+      worker.postMessage({ type: "start", file, name: file.name, ...(format === "csv" && options.boundedCsv ? { boundedCsv: true } : {}) });
     } catch { finish(new Error("Background import could not start. No study was added. Keep the source file.")); }
   });
 }

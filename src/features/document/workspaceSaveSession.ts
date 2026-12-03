@@ -1,3 +1,5 @@
+import { isOwnershipPilot, pilotSession, samePilotSession } from "../ownershipPilot/pilotEnvironment";
+import { activeIdentity, isLocalSessionAdapterMode, sameIdentity } from "../sessionAdapter/sessionAdapter";
 import { failedWorkspaceRecoveryJournal } from "./failedWorkspaceRecoveryJournal";
 import type { DashboardWorkspace } from "../../../shared/types/dashboard";
 import { loadDashboardWorkspace, readStoredWorkspaceCopy, writeDashboardWorkspaceVersion } from "./workspacePersistence";
@@ -38,12 +40,20 @@ export function createWorkspaceSaveSession(
     if (workspace) { try { retainRecovery?.(workspace); } catch { /* Recovery must not change the primary save outcome. */ } }
   }
   function remember(workspace: DashboardWorkspace | null) {
+    if (isLocalSessionAdapterMode() && !activeIdentity()) return;
+    if (isOwnershipPilot() && !pilotSession()) return;
     if (workspace === null) { memory.expectedVersion = undefined; memory.failure = null; }
     memory.pending = workspace;
     retain(workspace);
     memory.listeners.forEach((listener) => listener());
   }
   function save(workspace: DashboardWorkspace, recoveryWorkspace = workspace) {
+    const scoped = isLocalSessionAdapterMode();
+    const identity = scoped ? activeIdentity() : null;
+    if (scoped && !identity) return false;
+    const pilot = isOwnershipPilot();
+    const session = pilot ? pilotSession() : null;
+    if (pilot && !session) return false;
     let saved = false;
     memory.failure = "storage";
     try {
@@ -59,6 +69,10 @@ export function createWorkspaceSaveSession(
         if (saved && readVersion && typeof result === "object") memory.expectedVersion = result.version;
       }
     } catch { /* Treat blocked storage like a failed save. */ }
+    if ((pilot && !samePilotSession(session)) || (scoped && !sameIdentity(identity, activeIdentity()))) {
+      memory.pending = null; memory.expectedVersion = undefined; memory.failure = null;
+      return false;
+    }
     if (saved) memory.failure = null;
     memory.pending = saved ? null : recoveryWorkspace;
     retain(memory.pending);
@@ -71,6 +85,8 @@ export function createWorkspaceSaveSession(
     // transactional adapter. Legacy writes still complete synchronously here.
     saveAsync: async (workspace: DashboardWorkspace, recoveryWorkspace = workspace) => save(workspace, recoveryWorkspace),
     load: () => {
+      if (isLocalSessionAdapterMode() && !activeIdentity()) throw new Error("The account session changed.");
+      if (isOwnershipPilot() && !pilotSession()) throw new Error("The pilot session changed.");
       if (memory.pending) return memory.pending;
       // Do not adopt a newer baseline on route remount: older mounted state may
       // still attempt an autosave. A new browser load starts a fresh session.
@@ -79,9 +95,9 @@ export function createWorkspaceSaveSession(
       if (readVersion && memory.expectedVersion === undefined) memory.expectedVersion = version;
       return workspace;
     },
-    getFailure: () => memory.failure,
-    getPending: () => memory.pending,
-    hasPending: () => memory.pending !== null,
+    getFailure: () => isLocalSessionAdapterMode() && !activeIdentity() ? null : memory.failure,
+    getPending: () => isLocalSessionAdapterMode() && !activeIdentity() ? null : memory.pending,
+    hasPending: () => !(isLocalSessionAdapterMode() && !activeIdentity()) && memory.pending !== null,
     remember,
     retry: () => memory.pending ? save(memory.pending) : true,
     subscribe(listener: () => void) {
@@ -107,7 +123,7 @@ export function createBrowserWorkspaceSaveSession(hot?: WorkspaceSessionHotConte
     hot.data.workspaceSessionMemory = memory;
     hot.dispose(data => { data.workspaceSessionMemory = memory; });
   }
-  return createWorkspaceSaveSession(undefined, undefined, undefined, memory, failedWorkspaceRecoveryJournal.retain);
+  return createWorkspaceSaveSession(undefined, undefined, undefined, memory, isOwnershipPilot() || isLocalSessionAdapterMode() ? undefined : failedWorkspaceRecoveryJournal.retain);
 }
 
 const hot = (import.meta as ImportMeta & { hot?: WorkspaceSessionHotContext | false }).hot;
