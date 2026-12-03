@@ -9,7 +9,7 @@ import { localFrequencyReportApi } from "./frequency-report";
 
 const exactProject = "__ALPHA_PUBLIC_PROJECT_REF__";
 const managedHost = "aws-1-ca-central-1.pooler.supabase.com";
-const approvedFingerprint = "80:70:25:AD:50:D4:ED:21:9D:2C:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA";
+const approvedFingerprint = "80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA";
 type Context={site?:{name?:string};deploy?:{context?:string;published?:boolean};user?:{id?:string}};
 type Owner={issuer:string;subject:string};
 type Db={query(sql:string,params?:unknown[]):Promise<{rows:Record<string,unknown>[]}>;release(discard?:boolean):void};
