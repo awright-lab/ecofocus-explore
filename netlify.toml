@@ -1,16 +1,5 @@
+# This branch is a disposable probe, not application code. Do not merge.
 [build]
-  command = "npm run build"
-  publish = "dist"
-  functions = "netlify/functions"
-
-[dev]
-  framework = "vite"
-  command = "npm run dev:vite"
-  targetPort = 5173
-  port = 8888
-  publish = "dist"
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+  command = "test \"$CONTEXT\" = deploy-preview"
+  publish = "probe"
+  functions = "functions"
