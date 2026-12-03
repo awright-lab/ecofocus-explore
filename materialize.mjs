@@ -23,13 +23,7 @@ for(const [path,source] of assets){
   seen.add(path);
   const target="preview-output/"+path;
   await mkdir(dirname(target),{recursive:true});
-  let rendered=source.replaceAll("__ALPHA_PUBLIC_PROJECT_REF__",ref).replaceAll("__ALPHA_PUBLIC_PROJECT_KEY__",key);
-  if(path.endsWith("/service.cjs")) {
-    // Normalize the reviewed snapshot to the complete SHA-256 pin.
-    const original="80:70:25:AD:50:D4:ED:21:9D:2C:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA";
-    if(rendered.split(original).length!==2)throw Error("Unexpected certificate pin.");
-    rendered=rendered.replace(original,"80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA");
-  }
+  const rendered=source.replaceAll("__ALPHA_PUBLIC_PROJECT_REF__",ref).replaceAll("__ALPHA_PUBLIC_PROJECT_KEY__",key);
   await writeFile(target,rendered,{flag:"wx"});
 }
 console.log("Prepared "+seen.size+" QA assets. No live app or migrations in this tree.");

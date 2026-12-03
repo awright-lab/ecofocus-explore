@@ -61,3 +61,29 @@ demonstrated in the test. Set `VITE_ALPHA_FREQUENCY_REPORTS=1` and use
 `vite --config vite.alpha-report.config.ts` for the local Vite frontend. Set `ALPHA_REPORT_LOCAL_STUDY_ORIGIN` to the numeric HTTP loopback origin of the existing synthetic owned-studies service so that Vite can forward its study requests. This
 is intentionally not the default Vite or Netlify configuration. Never point
 it at InsightCanvas or install the fixture schema on a real database.
+
+## Fresh import through report export
+
+The new local rehearsal starts with no saved studies. Each of two synthetic
+users picks its CSV in the normal import dialog, saves, opens the Study Library,
+builds a frequency report, then reopens and exports the report after a new
+session. It covers one dropped report-save acknowledgement and same-key retry;
+the database is closed and reopened between sessions. The harness uses a local
+DOM and replaces only the import worker transport and authentication; parsing,
+app controls, preview handlers, and SQL are exercised.
+
+The candidate private preview adds one server-reparsed, byte-matched CSV per
+test account and requires a separate `freshImport: true` in its temporary
+branch-only settings. The filenames and row IDs are reserved in
+`fresh-study-fixtures.ts`. The other account's file and arbitrary files are
+not accepted. A retry with the original save key returns the same row;
+a different key cannot overwrite or add a second fixture. The path does not
+accept client-selected ownership or persist client-provided dataset JSON.
+
+Before hosting, verify the two reserved row IDs are not in use and both the
+friendly and immutable preview URLs require Netlify team access. Temporarily
+allow INSERT only for the preview role, with a row policy that matches the
+active test issuer/subject, exact reserved row ID, name, title and file bytes
+for each fixture. Revoke INSERT, drop that insert policy, remove the temporary
+branch setting, and disable the preview role on completion. Do not grant
+UPDATE, DELETE, or TRUNCATE. Do not apply this as a production migration.

@@ -1,6 +1,3 @@
-# Private Alpha QA snapshot — DO NOT MERGE
+# Private Alpha QA snapshot: DO NOT MERGE
 
-Disposable packaging for the unpublished Netlify Deploy Preview associated
-with this branch. The app uses only the two approved synthetic accounts and
-pre-existing synthetic CSV studies. This snapshot must not be merged; review
-the integration branch for source changes.
+Unpublished test build for the fresh CSV-to-saved-report rehearsal. It allows only the two assigned synthetic CSVs and separately requires temporary branch-scoped credentials and write permission. Not for main or production.
