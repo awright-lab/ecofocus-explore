@@ -5,6 +5,8 @@ import { CrossTabPanel } from "./CrossTabPanel";
 import { RestoreBatchedCopy } from "./RestoreBatchedCopy";
 import { StudyLibraryDiscovery } from "./StudyLibraryDiscovery";
 import { StudyHistory } from "./StudyHistory";
+import { SavedStudyFrequency } from "./SavedStudyFrequency";
+import { isLocalFrequencyReportMode } from "./localFrequencyReports";
 import { isLocalResumableMode } from "../sessionAdapter/sessionAdapter";
 import { hasExpiredRecoveryNotice, forgetPendingSave, pendingSaveHandles } from "./pendingSaveRecovery";
 import { pendingBatchedFinalize } from "./batchedFinalizeRecovery";
@@ -70,18 +72,18 @@ export function ServerStudyLibrary({ refresh }: { refresh: number }) {
     currentStudy.current=null; summaryGeneration.current++; setColumn(""); setSummary(null);
     setRecovering(true); setMessage("Checking recent saves…"); setOpened(null);
     const current=++generation.current;
-    let recovered = 0, missing = 0, lastStudy: OpenedStudy | null = null;
+    let recovered = 0, missing = 0, lastStudy: OpenedStudy | null = null, lastStudyId: string | null = null;
     const confirmed: string[] = [];
     try {
       for (const handle of pendingSaveHandles()) {
         const id = await recoverServerSave(handle.key);
         if (!id) { missing++; continue; }
-        lastStudy = await openServerStudy(id);
+        lastStudy = await openServerStudy(id); lastStudyId=id;
         confirmed.push(handle.key); recovered++;
       }
       if(current!==generation.current) return;
       for (const key of confirmed) forgetPendingSave(key);
-      currentStudy.current=lastStudy?.id ?? null;
+      currentStudy.current=lastStudyId;
       setOpened(lastStudy); setListRevision(value=>value+1);
       setPendingCount(pendingSaveHandles().length);
       setMessage(recovered ? (missing ? "A saved study was recovered. Another save was not recovered; it may still complete." : "Your saved study was recovered.") : "The save was not recovered. It may still complete. Check your library before re-importing or reselecting the file.");
@@ -176,8 +178,10 @@ export function ServerStudyLibrary({ refresh }: { refresh: number }) {
       {isLocalResumableMode() && <RestoreBatchedCopy key={opened.id} studyId={opened.id} studyTitle={opened.title} copy={restoreBatchedCopy} onCopied={() => void refreshCopiedStudies()} onSettled={() => setPendingCopy(!!pendingBatchedCopy())} pendingExisting={pendingCopy} />}
       </> : <><p>{opened.rowCount} rows · {opened.fieldCount} fields</p>
       <table><thead><tr>{opened.fields.map(field => <th key={field.id}>{field.label}</th>)}</tr></thead>
-        <tbody>{opened.rows.map((row, index) => <tr key={index}>{opened.fields.map(field => <td key={field.id}>{row[field.sourceColumn]}</td>)}</tr>)}</tbody></table></>}
-      <p>{isPagedStudy(opened) ? 'Only the column summary is available; other analysis and report saving are not connected.' : 'This local experiment opens study data for review; analysis and report saving are not connected.'}</p>
+        <tbody>{opened.rows.map((row, index) => <tr key={index}>{opened.fields.map(field => <td key={field.id}>{row[field.sourceColumn]}</td>)}</tr>)}</tbody></table>
+      {opened.fileType === "csv" && <SavedStudyFrequency key={currentStudy.current ?? opened.id} study={opened} serverStudyId={currentStudy.current??undefined} />}
+      </>}
+      <p>{isPagedStudy(opened) ? 'Only the column summary is available; other analysis and report saving are not connected.' : opened.fileType === 'csv' && isLocalFrequencyReportMode() ? 'Frequency reports are available in this local test. Full report authoring is not connected.' : 'Report saving is not connected to this study yet.'}</p>
     </section>}
   </section>;
 }
