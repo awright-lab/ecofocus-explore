@@ -8,6 +8,7 @@ import { LocalCsvImportDialog } from "./LocalCsvImportDialog";
 import { isServerStudyLibraryMode } from "../sessionAdapter/sessionAdapter";
 import { SaveConfirmationPending, saveResumableLocal, saveServerStudy } from "../serverStudyLibrary/serverStudyLibrary";
 import { ServerStudyLibrary } from "../serverStudyLibrary/ServerStudyLibrary";
+import { isLocalFrequencyReportMode } from "../serverStudyLibrary/localFrequencyReports";
 import { WorkspaceStoragePanel } from "./WorkspaceStoragePanel";
 import { WorkspaceBackupButton } from "../document/WorkspaceBackupButton";
 import {
@@ -1075,7 +1076,7 @@ export function WorkspaceHome({
         </header>
         {backupFeedback && <p className="workspace-backup-feedback" role={backupFeedback.failed ? "alert" : "status"}>{backupFeedback.text}</p>}
         {isSavingNavigation && <p className="workspace-backup-feedback" role="status">Saving workspace before opening...</p>}
-        {serverStudyMode ? <p role="status">Study files are stored for this account. Report and workspace saving are not available in this local experiment.</p> : <><WorkspaceStoragePanel workspace={workspace} /><WorkspaceBackupInspector workspace={workspace} /></>}
+        {serverStudyMode ? <p role="status">{isLocalFrequencyReportMode() ? "Study files and frequency reports can be saved in this local test. Full workspace saving is unavailable." : "Study files are stored for this account. Report and workspace saving are not available in this local experiment."}</p> : <><WorkspaceStoragePanel workspace={workspace} /><WorkspaceBackupInspector workspace={workspace} /></>}
         {showLocalCsvImport && !importCopyReview && <LocalCsvImportDialog serverMode={serverStudyMode} studies={serverStudyMode ? [] : workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addLocalCsvStudy} onSaveResumable={saveResumablePreview} onSaveDirectCsv={() => { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }} onClose={() => setShowLocalCsvImport(false)} />}
         {importCopyReview && <LocalCsvImportDialog key={importCopyReview.dataset.id} initialDataset={importCopyReview.dataset} importNotice={importCopyReview.notice} studies={workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addReviewedLocalStudy} onClose={closeImportCopyReview} />}
         <input

@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import {act} from 'react';
 import {createRoot,type Root} from 'react-dom/client';
-import {File} from 'node:buffer';
+import {Blob as NodeBlob,File} from 'node:buffer';
 import {webcrypto,randomUUID} from 'node:crypto';
 import {afterEach,beforeEach,expect,test,vi} from 'vitest';
 import { LocalCsvImportDialog } from '../LocalCsvImportDialog';
 import { ServerStudyLibrary } from '../../serverStudyLibrary/ServerStudyLibrary';
-const flags=vi.hoisted(()=>({preview:false}));
+import { saveServerStudy } from '../../serverStudyLibrary/serverStudyLibrary';
+const flags=vi.hoisted(()=>({preview:false, ownerRevision:'fixture'}));
+const smallCsvText='brand,note\nAlpha,first\nAlpha,second\n"Beta, Inc",third\n,not answered\n';
 vi.mock('../../sessionAdapter/DirectCsvPreviewPanel',async get=>{
   const actual=await get<typeof import('../../sessionAdapter/DirectCsvPreviewPanel')>();
   return {...actual,isDirectCsvPreviewMode:()=>flags.preview};
@@ -14,16 +16,15 @@ vi.mock('../../sessionAdapter/DirectCsvPreviewPanel',async get=>{
 vi.mock('../../sessionAdapter/sessionAdapter',async get=>{
   const actual=await get<typeof import('../../sessionAdapter/sessionAdapter')>();
   const owner={issuer:'https://abcdefghijklmnopqrst.supabase.co/auth/v1',subject:'efabfb99-a2bc-4657-a269-73a0b56172ac',revision:'fixture'};
-  return {...actual,activeIdentity:()=>owner,injectedSessionAdapter:()=>({getAccessToken:async()=>'fixture-token'})};
+  return {...actual,isServerStudyLibraryMode:()=>true,activeIdentity:()=>({...owner,revision:flags.ownerRevision}),injectedSessionAdapter:()=>({getAccessToken:async()=>'fixture-token'})};
 });
-vi.mock('../../serverStudyLibrary/StudyLibraryDiscovery',()=>({StudyLibraryDiscovery:()=> <p>Existing saved studies</p>}));
 vi.mock('../../data/localCsvImportJob',()=>({runLocalCsvImport:vi.fn(async()=>{
   const {importDatasetBuffer}=await import('../../data/datasetImportModel');
-  const {dataset}=await importDatasetBuffer(new TextEncoder().encode('score\n8\n').buffer,'small.csv');
+  const {dataset}=await importDatasetBuffer(new TextEncoder().encode(smallCsvText).buffer,'small.csv');
   if(!dataset)throw Error('Invalid small fixture');return dataset;
 }),runLocalSavImport:vi.fn()}));
 let node:HTMLDivElement,root:Root;
-beforeEach(()=>{flags.preview=false;vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{subtle:webcrypto.subtle,randomUUID});node=document.createElement('div');document.body.append(node);root=createRoot(node);});
+beforeEach(()=>{flags.preview=false;flags.ownerRevision='fixture';vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{subtle:webcrypto.subtle,randomUUID});node=document.createElement('div');document.body.append(node);root=createRoot(node);});
 afterEach(async()=>{await act(async()=>root.unmount());node.remove();vi.unstubAllGlobals();});
 async function choose(file:File) {
   await act(async()=>{const input=document.querySelector('input[type=file]')!;Object.defineProperty(input,'files',{value:[file]});input.dispatchEvent(new Event('change',{bubbles:true}));});
@@ -43,7 +44,7 @@ test('preview flag preserves the existing small CSV parser and save callback',as
   flags.preview=true;const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
   const add=vi.fn(async()=>true);
   await act(async()=>root.render(<LocalCsvImportDialog serverMode onClose={()=>{}} onAdd={add}/>));
-  await choose(new File(['score\n8\n'],'small.csv'));
+  await choose(new File([smallCsvText],'small.csv'));
   await until(()=>document.body.textContent!.includes('small'));
   await press('Save study');
   expect(add).toHaveBeenCalledOnce();
@@ -53,9 +54,24 @@ test('one CSV chooser routes a larger file into resume-ready save and the same l
   flags.preview=true;const file=big();
   const created=vi.fn();const legacy=vi.fn(async()=>true);
   let savedId='';
+  const smallId='8e7341e4-e288-4f53-911d-ab308db6763d';
+  let small: Parameters<typeof saveServerStudy>[0] | undefined;
+  const smallCsv=new File([smallCsvText],'small.csv');
   const storage='https://abcdefghijklmnopqrst.storage.supabase.co/storage/v1/upload/resumable';
   const handler=vi.fn(async(input:RequestInfo|URL,options?:RequestInit)=>{
     const url=String(input);
+    const legacyEndpoint='/.netlify/functions/owned-studies';
+    if(url===legacyEndpoint && options?.method==='POST'){
+      const payload=JSON.parse(String(options.body));
+      expect(payload.fileName).toBe(smallCsv.name);
+      expect(atob(payload.contentBase64)).toBe(smallCsvText);
+      expect(payload.saveRequestKey).toBe(new Headers(options.headers).get('Idempotency-Key'));
+      expect(payload.study.dataset.rowCount).toBe(4);
+      small=payload.study.dataset;
+      return Response.json({id:smallId});
+    }
+    if(url.startsWith(legacyEndpoint+'?list=1&'))return Response.json({studies:small?[{id:smallId,title:small.title}]:[],nextCursor:null});
+    if(url===legacyEndpoint+'?id='+smallId && small)return Response.json({id:smallId,study:{dataset:small}});
     if(url===storage)return new Response(null,{status:201,headers:{Location:storage+'/fixture1234'}});
     if(url.startsWith(storage+'/')&&options?.method==='HEAD')return new Response(null,{status:200,headers:{'Upload-Offset':'0','Upload-Length':String(file.size)}});
     if(url.startsWith(storage+'/')&&options?.method==='PATCH')return new Response(null,{status:204,headers:{'Upload-Offset':String(file.size)}});
@@ -79,8 +95,52 @@ test('one CSV chooser routes a larger file into resume-ready save and the same l
   expect(legacy).not.toHaveBeenCalled();expect(created).toHaveBeenCalledOnce();
   await act(async()=>root.render(<ServerStudyLibrary refresh={1}/>));
   await until(()=>node.textContent!.includes('Open scores'));
-  expect(node.textContent).toContain('Existing saved studies');
+  expect(node.querySelector('[aria-label="Find saved studies"]')).toBeTruthy();
   await press('Open scores');
   await until(()=>node.querySelector('table')?.textContent?.includes('12345')??false);
   expect(node.textContent).toContain('11,000 rows. Page 1 of 110.');
+
+  // Use the real small-file save client, then mount a fresh library that lists
+  // and reopens both studies without replacing the legacy endpoint.
+  await act(async()=>root.render(<LocalCsvImportDialog serverMode onClose={()=>{}}
+    onAdd={async(dataset,source,key)=>{
+      if(!source || !key) throw Error('Original CSV and save key are required');
+      await saveServerStudy(dataset,source,key);return true;
+    }}/>) );
+  await choose(smallCsv);
+  await until(()=>document.body.textContent!.includes('small'));
+  expect(node.querySelector('[aria-label="Resume-ready CSV"]')).toBeNull();
+  await press('Save study');
+  await until(()=>small!==undefined);
+  const openSmall='Open '+small!.title;
+  await act(async()=>root.render(<ServerStudyLibrary refresh={2}/>));
+  await until(()=>node.textContent!.includes(openSmall)&&node.textContent!.includes('Open scores'));
+  await press(openSmall);
+  await until(()=>node.querySelector('[aria-label="Opened study"]')?.textContent?.includes('Beta, Inc')??false);
+  const results=node.querySelector('[aria-label="Study frequency analysis"]')!;
+  const select=results.querySelector('select')!;
+  await act(async()=>{select.value='0';select.dispatchEvent(new Event('change',{bubbles:true}));});
+  const rows=Array.from(results.querySelectorAll('tbody tr'),row=>Array.from(row.children,cell=>cell.textContent));
+  expect(rows).toEqual([['Alpha','2','66.7%'],['Beta, Inc','1','33.3%'],['Blank responses','1','Not included']]);
+  expect(Array.from(results.querySelectorAll('.frequency-chart-label'),element=>element.textContent)).toEqual(['Alpha','Beta, Inc']);
+  const downloads:NodeBlob[]=[];
+  const nativeURL=URL;
+  const proxy=class extends nativeURL {
+    static createObjectURL(blob:unknown) { if (!(blob instanceof NodeBlob)) throw Error('Expected synthetic CSV blob'); downloads.push(blob); return 'blob:local-test'; }
+    static revokeObjectURL() { /* no object URL was created */ }
+  };
+  vi.stubGlobal('Blob',NodeBlob);vi.stubGlobal('URL',proxy);
+  const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  try {
+    await press('Download frequency CSV');
+    expect(click).toHaveBeenCalledOnce();
+    expect(await downloads[0].text()).toContain('"Beta, Inc",1,3,1,33.3');
+    flags.ownerRevision='switched-fixture';
+    await press('Download frequency CSV');
+    expect(click).toHaveBeenCalledOnce();
+    flags.ownerRevision='fixture';
+  } finally { click.mockRestore(); }
+  expect(node.textContent).not.toContain('Study service unavailable');
+  await press('Open scores');
+  await until(()=>node.querySelector('table[aria-label="scores"]')?.textContent?.includes('12345')??false);
 });
