@@ -1,14 +1,21 @@
+/// <reference types="vite/client" />
 import type { StudyFrequency } from "./studyFrequency";
 import type { Definition } from "./reportConfirmation";
-import { activeIdentity, injectedSessionAdapter, sameIdentity, type SessionIdentity } from "../sessionAdapter/sessionAdapter";
+import { activeIdentity, injectedSessionAdapter, isSupabaseStudyMode, sameIdentity, type SessionIdentity } from "../sessionAdapter/sessionAdapter";
 const endpoint="/.netlify/functions/alpha-frequency-report";
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const bytes=(value:string)=>new TextEncoder().encode(value).length;
-const env=(import.meta as ImportMeta & {env: {DEV?:boolean;VITE_ALPHA_FREQUENCY_REPORTS?:string}}).env;
 export const isLocalFrequencyReportMode=()=>typeof window!=="undefined" && Boolean(
-  env.DEV && env.VITE_ALPHA_FREQUENCY_REPORTS==="1" && window.location.protocol==="http:"
+  import.meta.env.DEV && import.meta.env.VITE_ALPHA_FREQUENCY_REPORTS==="1" && window.location.protocol==="http:"
     && ["127.0.0.1","localhost","[::1]"].includes(window.location.hostname)
 );
+
+const isProtectedReportPreview=()=>typeof window!=="undefined" && Boolean(
+  import.meta.env.VITE_EXPLORE_FREQUENCY_REPORT_PREVIEW==="1" && isSupabaseStudyMode() &&
+    window.location.protocol==="https:" &&
+    /^(?:deploy-preview-[0-9]+|[a-f0-9]{24})--ecofocus-explore\.netlify\.app$/.test(window.location.hostname)
+);
+export const isFrequencyReportMode=()=>isLocalFrequencyReportMode() || isProtectedReportPreview();
 
 export type FrequencyReportView={report:Definition;fieldLabel:string;summary:StudyFrequency};
 export function validDefinition(value:unknown, studyId:string):value is Definition {
@@ -32,9 +39,9 @@ export function validFrequencyView(value:unknown, expected:Definition):value is 
     d.entries.reduce((sum,e)=>sum+e.count,0)+d.other===answered;
 }
 
-export async function localFrequencyRequest(owner:SessionIdentity, query:string, signal:AbortSignal, body?:Definition) {
+export async function frequencyReportRequest(owner:SessionIdentity, query:string, signal:AbortSignal, body?:Definition) {
   const current=()=>sameIdentity(owner,activeIdentity())&&!signal.aborted;
-  if(!isLocalFrequencyReportMode() || !current()) throw Error("Report preview is unavailable.");
+  if(!isFrequencyReportMode() || !current()) throw Error("Report preview is unavailable.");
   const token=await injectedSessionAdapter()?.getAccessToken?.();
   if(!token || token.length>8192 || !current()) throw Error("The account session changed.");
   const response=await fetch(endpoint+query,{signal,method:body?"POST":"GET",redirect:"error",cache:"no-store",

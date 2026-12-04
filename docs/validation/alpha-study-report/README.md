@@ -30,8 +30,9 @@ workspace saves; do not enable shared or browser-local storage as a shortcut.
 
 ## Local report-definition rehearsal
 
-The API is mounted only in the explicit alpha Vite dev configuration. No
-standard Netlify Function or hosted migration is installed. The fixture database uses transaction-local identity plus explicit
+The API is mounted only in the explicit alpha Vite dev configuration. It does not require
+a live function, hosted migration, or hosted credentials. The separate
+protected preview candidate is documented in HOSTED-ACCEPTANCE.md. The fixture database uses transaction-local identity plus explicit
 owner predicates and row-level security. A report stores only a study reference,
 selected field, and a fingerprint of the saved study JSON. A typed client must
 verify the same report, study, and field came back in the current session before

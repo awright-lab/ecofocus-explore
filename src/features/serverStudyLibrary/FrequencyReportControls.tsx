@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activeIdentity, sameIdentity, type SessionIdentity } from "../sessionAdapter/sessionAdapter";
-import { localFrequencyRequest, validDefinition, validFrequencyView, type FrequencyReportView } from "./localFrequencyReports";
+import { frequencyReportRequest, validDefinition, validFrequencyView, type FrequencyReportView } from "./localFrequencyReports";
 import { confirmFrequencyReport, type Definition } from "./reportConfirmation";
 
 export function FrequencyReportControls({ owner, studyId, selected, onReopen }: {
@@ -28,7 +28,7 @@ export function FrequencyReportControls({ owner, studyId, selected, onReopen }: 
     finally{if(action.current===ctl){action.current=null;if(current(ctl.signal))setBusy(false);}}
   }
   async function load(signal:AbortSignal) {
-    const response=await localFrequencyRequest(owner,"?study="+encodeURIComponent(studyId),signal);
+    const response=await frequencyReportRequest(owner,"?study="+encodeURIComponent(studyId),signal);
     if(!response.ok)throw Error("Cannot read saved reports.");
     const data=await response.json();
     if(!current(signal))return;
@@ -41,7 +41,7 @@ export function FrequencyReportControls({ owner, studyId, selected, onReopen }: 
     const earlier=!!pending.current;
     const proposed=pending.current??{studyId,id:crypto.randomUUID(),...selected!};
     pending.current=proposed;
-    const state=await confirmFrequencyReport(proposed,body=>localFrequencyRequest(owner,"",signal,body),()=>current(signal));
+    const state=await confirmFrequencyReport(proposed,body=>frequencyReportRequest(owner,"",signal,body),()=>current(signal));
     if(!current(signal))return;
     if(state.status==="confirmed") {
       pending.current=null;setUncertain(false);
@@ -54,7 +54,7 @@ export function FrequencyReportControls({ owner, studyId, selected, onReopen }: 
     }
   }
   async function reopen(definition:Definition,signal:AbortSignal) {
-    const response=await localFrequencyRequest(owner,"?id="+encodeURIComponent(definition.id)+"&view=1",signal);
+    const response=await frequencyReportRequest(owner,"?id="+encodeURIComponent(definition.id)+"&view=1",signal);
     if(response.status===409 && current(signal)) {setStatus("The source study changed. The report was not opened.");return;}
     if(!response.ok)throw Error("Cannot open report.");
     const result:unknown=await response.json();

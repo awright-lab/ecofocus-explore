@@ -53,3 +53,28 @@ insertion. A paged-study view does not offer saving or exporting a frequency
 report and must not send any report API requests. The hosted adapter, dedicated
 database privileges and private release-equivalent acceptance remain separate
 release gates. No live migration is part of this checkpoint.
+
+## Account-backed report preview adapter (local candidate only)
+
+The protected adapter may serve only the `ecofocus-explore` site's unpublished
+Deploy Preview, and only with a Netlify team user, a valid Supabase authenticated
+session, and `EXPLORE_FREQUENCY_REPORT_PREVIEW=1`. Production and ordinary
+deploy builds must not set either report flag. The preview frontend needs
+`VITE_EXPLORE_FREQUENCY_REPORT_PREVIEW=1` and the existing Supabase Study
+Library flag; keep both scoped to this one approved test, not all deploys.
+
+The dedicated report connection uses verified TLS over the configured Supabase
+transaction pooler and the `explore_frequency_report_service` role. The
+review-only `private-report-schema.sql` proposes a scoped read view over
+complete small CSVs and an owner-scoped, insert/select-only report table. It is
+not a Netlify migration. It creates no login or password; the service cannot
+read source files or alter studies. Production must never be the target of a
+test enablement. Use explicit runtime configuration and separate credentials
+from the Study Library service, without adding a second database.
+
+While enabled, rehearse two synthetic accounts using the release preview, not a
+QA snapshot. Confirm save, lost-receipt retry, fresh-session reopen, and export.
+If the test needs to stop, turn off the two report flags and remove only the
+temporary login access. Saved report definitions are retained; do not drop
+tables or modify existing studies as part of rollback. Verify the off state
+before ending the hosted rehearsal. No live change is made by this candidate.

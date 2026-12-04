@@ -1,3 +1,4 @@
+import { privatePreviewPoolConfig, validPreviewSubject } from "../../shared/server/privatePreviewDatabase";
 import { studyIssuer } from "../../shared/studyAuthConfig";
 import { localResumable, reopenBatchedCsv, summarizeBatchedCsv } from "./resumable-study-local";
 import { crossTabBatchedCsv } from "./batched-cross-tab";
@@ -23,10 +24,17 @@ let keyUrl = "";
 let database: ReturnType<typeof getDatabase> | undefined;
 let studyPool: pg.Pool | undefined;
 
-async function identity(authorization: string | undefined) {
-  if (process.env.STUDY_AUTH_PROVIDER && process.env.STUDY_AUTH_PROVIDER !== "insightcanvas-supabase") throw new Error("Unsupported study authentication provider.");
-  const supabase = process.env.STUDY_AUTH_PROVIDER === "insightcanvas-supabase";
-  const issuer = supabase ? studyIssuer(process.env.STUDY_AUTH_ISSUER) : process.env.STUDY_AUTH_ISSUER;
+function studyProvider(privatePreview: boolean) {
+  return privatePreview ? process.env.EXPLORE_PR25_AUTH_PROVIDER : process.env.STUDY_AUTH_PROVIDER;
+}
+
+async function identity(authorization: string | undefined, privatePreview: boolean) {
+  const provider = studyProvider(privatePreview);
+  if ((privatePreview && provider !== "insightcanvas-supabase") ||
+      (provider && provider !== "insightcanvas-supabase")) throw new Error("Unsupported study authentication provider.");
+  const supabase = provider === "insightcanvas-supabase";
+  const configuredIssuer = privatePreview ? process.env.EXPLORE_PR25_AUTH_ISSUER : process.env.STUDY_AUTH_ISSUER;
+  const issuer = supabase ? studyIssuer(configuredIssuer) : configuredIssuer;
   const audience = supabase ? "authenticated" : process.env.STUDY_AUTH_AUDIENCE;
   const jwks = supabase ? `${issuer}/.well-known/jwks.json` : process.env.STUDY_AUTH_JWKS_URL;
   if (!issuer || !audience || !jwks) throw new Error("Study authentication is not configured.");
@@ -38,7 +46,7 @@ async function identity(authorization: string | undefined) {
   if (!keys || keyUrl !== jwks) { keys = createRemoteJWKSet(url, { timeoutDuration: 5000 }); keyUrl = jwks; }
   try {
     const { payload } = await jwtVerify(token, keys, { issuer, audience, algorithms: supabase ? ["RS256", "ES256"] : ["RS256"], requiredClaims: ["sub", "exp", "iat"] });
-    if (supabase && payload.is_anonymous === true) return null;
+    if (supabase && (payload.is_anonymous === true || (privatePreview && payload.role !== "authenticated"))) return null;
     if (typeof payload.sub !== "string" || !payload.sub.trim() || payload.sub.length > 255) return null;
     return { issuer, subject: payload.sub };
   } catch { return null; }
@@ -46,23 +54,28 @@ async function identity(authorization: string | undefined) {
 
 export const handler: Handler = async event => {
   if (!["GET", "POST", "PUT"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
+  const privatePreview = process.env.EXPLORE_FREQUENCY_REPORT_PREVIEW === "1";
   let owner;
-  try { owner = await identity(event.headers.authorization ?? event.headers.Authorization); }
+  try { owner = await identity(event.headers.authorization ?? event.headers.Authorization, privatePreview); }
   catch { return unavailable(); }
-  if (!owner) return json(401, { error: "Sign in required." });
+  if (!owner || (privatePreview && !validPreviewSubject(process.env.EXPLORE_PR25_TEST_SUBJECTS, owner.subject)))
+    return json(401, { error: "Sign in required." });
   const id = event.queryStringParameters?.id;
   const recovery = event.queryStringParameters?.recovery;
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return notFound();
   if (recovery !== undefined && (event.httpMethod !== "GET" || id || event.queryStringParameters?.file || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recovery))) return json(400, { error: "Invalid recovery request." });
   try {
-    const supabase = process.env.STUDY_AUTH_PROVIDER === "insightcanvas-supabase";
-    const connectionString = process.env.STUDY_DATABASE_URL;
-    if (supabase && !connectionString) return unavailable();
+    const supabase = studyProvider(privatePreview) === "insightcanvas-supabase";
+    const connectionString = privatePreview ? process.env.EXPLORE_PR25_STUDY_DATABASE_URL : process.env.STUDY_DATABASE_URL;
+    if ((supabase && !connectionString) || (privatePreview && !supabase)) return unavailable();
+    const previewConfig = () => privatePreviewPoolConfig(connectionString ?? "", owner.issuer,
+      process.env.EXPLORE_PR25_POOLER_HOST ?? "", "explore_pr25_study_service",
+      process.env.EXPLORE_PR25_POOLER_CA ?? "");
     const table = supabase ? "explore_study_private.owned_studies" : "owned_studies";
     // The dedicated Supabase connection must not inherit Netlify Database's
     // global Neon driver setting, which also serves unrelated application code.
     const pool = supabase
-      ? (studyPool ??= new pg.Pool({ connectionString, max: 2 }))
+      ? (studyPool ??= new pg.Pool(privatePreview ? previewConfig() : { connectionString, max: 2 }))
       : (database ??= getDatabase()).pool;
     const localResumableEnabled = (() => {
       try { const url = new URL(connectionString || ""); return process.env.EXPLORE_RESUMABLE_LOCAL === "1" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname); }

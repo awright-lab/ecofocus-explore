@@ -26,7 +26,7 @@ vi.mock("../../../src/features/sessionAdapter/sessionAdapter",async get=>{
 });
 vi.mock("../../../src/features/serverStudyLibrary/localFrequencyReports",async get=>{
   const actual=await get<typeof import("../../../src/features/serverStudyLibrary/localFrequencyReports")>();
-  return {...actual,isLocalFrequencyReportMode:()=>auth.reportDev};
+  return {...actual,isFrequencyReportMode:()=>auth.reportDev};
 });
 const file='brand,note\nAlpha,first\nAlpha,second\n"Café, Inc",third\n,blank answer\n';
 const studyIds={"alpha-a":"0bb14433-7bf1-4f39-929b-90929e7c71c4","alpha-b":"df791de5-fd5c-487f-8349-65dffc089458"};

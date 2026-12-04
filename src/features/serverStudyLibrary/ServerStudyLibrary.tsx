@@ -6,7 +6,7 @@ import { RestoreBatchedCopy } from "./RestoreBatchedCopy";
 import { StudyLibraryDiscovery } from "./StudyLibraryDiscovery";
 import { StudyHistory } from "./StudyHistory";
 import { SavedStudyFrequency } from "./SavedStudyFrequency";
-import { isLocalFrequencyReportMode } from "./localFrequencyReports";
+import { isFrequencyReportMode } from "./localFrequencyReports";
 import { isLocalResumableMode } from "../sessionAdapter/sessionAdapter";
 import { hasExpiredRecoveryNotice, forgetPendingSave, pendingSaveHandles } from "./pendingSaveRecovery";
 import { pendingBatchedFinalize } from "./batchedFinalizeRecovery";
@@ -181,7 +181,7 @@ export function ServerStudyLibrary({ refresh }: { refresh: number }) {
         <tbody>{opened.rows.map((row, index) => <tr key={index}>{opened.fields.map(field => <td key={field.id}>{row[field.sourceColumn]}</td>)}</tr>)}</tbody></table>
       {opened.fileType === "csv" && <SavedStudyFrequency key={currentStudy.current ?? opened.id} study={opened} serverStudyId={currentStudy.current??undefined} />}
       </>}
-      <p>{isPagedStudy(opened) ? 'Only the column summary is available; other analysis and report saving are not connected.' : opened.fileType === 'csv' && isLocalFrequencyReportMode() ? 'Frequency reports are available in this local test. Full report authoring is not connected.' : 'Report saving is not connected to this study yet.'}</p>
+      <p>{isPagedStudy(opened) ? 'Only the column summary is available; other analysis and report saving are not connected.' : opened.fileType === 'csv' && isFrequencyReportMode() ? 'Frequency reports are available for this saved study. Full report authoring is not connected.' : 'Report saving is not connected to this study yet.'}</p>
     </section>}
   </section>;
 }

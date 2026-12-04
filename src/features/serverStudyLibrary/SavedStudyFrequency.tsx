@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react";
 import type { ImportedDatasetRecord } from "../../../shared/types/dashboard";
 import { activeIdentity, sameIdentity } from "../sessionAdapter/sessionAdapter";
 import { FrequencyReportControls } from "./FrequencyReportControls";
-import { isLocalFrequencyReportMode, type FrequencyReportView } from "./localFrequencyReports";
+import { isFrequencyReportMode, type FrequencyReportView } from "./localFrequencyReports";
 import { frequencyRows, studyFrequency, studyFrequencyCsv } from "./studyFrequency";
 
 /** Only the authenticated library mounts this view; no report or rows are written to browser storage. */
@@ -65,7 +65,7 @@ export function SavedStudyFrequency({ study, serverStudyId }: { study: ImportedD
           <button type="button" onClick={download}>Download frequency CSV</button>
         </>}
     </>}
-    {serverStudyId && isLocalFrequencyReportMode() && <FrequencyReportControls
+    {serverStudyId && isFrequencyReportMode() && <FrequencyReportControls
       key={serverStudyId} owner={owner} studyId={serverStudyId}
       selected={!reopened && computed?.distribution.available && field ? {fieldId:field.id,fieldIndex:Number(selected)} : null}
       onReopen={result=>{select(String(result.report.fieldIndex));setReopened(result);setError("");}} />}
