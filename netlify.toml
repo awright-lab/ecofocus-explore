@@ -3,6 +3,9 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[context.deploy-preview]
+  command = "npm run build && node scripts/package-direct-csv-preview.mjs"
+
 [dev]
   framework = "vite"
   command = "npm run dev:vite"

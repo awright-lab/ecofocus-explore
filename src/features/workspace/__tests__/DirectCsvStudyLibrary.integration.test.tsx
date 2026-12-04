@@ -51,7 +51,14 @@ test('preview flag preserves the existing small CSV parser and save callback',as
   expect(fetcher).not.toHaveBeenCalled();
 });
 test('one CSV chooser routes a larger file into resume-ready save and the same library lists and reopens it',async()=>{
-  flags.preview=true;const file=big();
+  flags.preview=true;
+  const sourceBytes=10485760, header='score,note\n', row='12345,'+'x'.repeat(1015)+'\n';
+  const fullRows=Math.floor((sourceBytes-header.length-10)/row.length);
+  const tail='99999,'+'z'.repeat(sourceBytes-header.length-fullRows*row.length-7)+'\n';
+  const file=new File([header,row.repeat(fullRows),tail],'scores.csv');
+  expect(file.size).toBe(sourceBytes);
+  const chunkBytes=6*1024*1024;let serverOffset=0,firstChunkStored=false;
+  const resumedAt:number[]=[],headOffsets:number[]=[];
   const created=vi.fn();const legacy=vi.fn(async()=>true);
   let savedId='';
   const smallId='8e7341e4-e288-4f53-911d-ab308db6763d';
@@ -73,8 +80,22 @@ test('one CSV chooser routes a larger file into resume-ready save and the same l
     if(url.startsWith(legacyEndpoint+'?list=1&'))return Response.json({studies:small?[{id:smallId,title:small.title}]:[],nextCursor:null});
     if(url===legacyEndpoint+'?id='+smallId && small)return Response.json({id:smallId,study:{dataset:small}});
     if(url===storage)return new Response(null,{status:201,headers:{Location:storage+'/fixture1234'}});
-    if(url.startsWith(storage+'/')&&options?.method==='HEAD')return new Response(null,{status:200,headers:{'Upload-Offset':'0','Upload-Length':String(file.size)}});
-    if(url.startsWith(storage+'/')&&options?.method==='PATCH')return new Response(null,{status:204,headers:{'Upload-Offset':String(file.size)}});
+    if(url.startsWith(storage+'/')&&options?.method==='HEAD'){
+      headOffsets.push(serverOffset);
+      return new Response(null,{status:200,headers:{'Upload-Offset':String(serverOffset),'Upload-Length':String(file.size)}});
+    }
+    if(url.startsWith(storage+'/')&&options?.method==='PATCH'){
+      const offset=Number(new Headers(options.headers).get('Upload-Offset'));
+      expect(offset).toBe(serverOffset);resumedAt.push(offset);
+      const payload=options.body as NodeBlob;
+      expect(payload.size).toBe(Math.min(chunkBytes,file.size-serverOffset));
+      serverOffset+=payload.size;
+      if(offset===0){
+        firstChunkStored=true;
+        await new Promise<void>((_,reject)=>options.signal!.addEventListener('abort',()=>reject(options.signal!.reason),{once:true}));
+      }
+      return new Response(null,{status:204,headers:{'Upload-Offset':String(serverOffset)}});
+    }
     if(url==='/.netlify/functions/direct-csv'){
       const m=JSON.parse(String(options?.body));
       expect(Object.keys(m).sort()).toEqual(['fileSize','importId','title']);
@@ -91,7 +112,14 @@ test('one CSV chooser routes a larger file into resume-ready save and the same l
   expect(document.querySelector('[aria-label="Resume-ready CSV"]')).not.toBeNull();
   expect(handler).not.toHaveBeenCalled();
   await press('Upload and save study');
+  await until(()=>firstChunkStored);
+  await press('Pause current request');
+  await until(()=>document.body.textContent!.includes('Paused.'));
+  expect(savedId).toBe('');
+  await press('Resume or retry save');
   await until(()=>document.body.textContent!.includes('The study was saved to your study library.'));
+  expect(headOffsets).toEqual([0,chunkBytes]);
+  expect(resumedAt).toEqual([0,chunkBytes]);
   expect(legacy).not.toHaveBeenCalled();expect(created).toHaveBeenCalledOnce();
   await act(async()=>root.render(<ServerStudyLibrary refresh={1}/>));
   await until(()=>node.textContent!.includes('Open scores'));
@@ -99,6 +127,8 @@ test('one CSV chooser routes a larger file into resume-ready save and the same l
   await press('Open scores');
   await until(()=>node.querySelector('table')?.textContent?.includes('12345')??false);
   expect(node.textContent).toContain('11,000 rows. Page 1 of 110.');
+  expect(node.textContent).not.toMatch(/Save frequency report|Download frequency CSV/);
+  expect(handler.mock.calls.some(([route])=>String(route).includes('alpha-frequency-report'))).toBe(false);
 
   // Use the real small-file save client, then mount a fresh library that lists
   // and reopens both studies without replacing the legacy endpoint.

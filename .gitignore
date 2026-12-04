@@ -5,3 +5,6 @@ dist
 .DS_Store
 deno.lock
 npm-debug.log*
+
+# Generated only by the private PR #25 Netlify build.
+/netlify/functions/direct-csv.ts
