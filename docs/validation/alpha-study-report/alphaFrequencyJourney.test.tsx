@@ -30,6 +30,7 @@ vi.mock("../../../src/features/serverStudyLibrary/localFrequencyReports",async g
 });
 const file='brand,note\nAlpha,first\nAlpha,second\n"Café, Inc",third\n,blank answer\n';
 const studyIds={"alpha-a":"0bb14433-7bf1-4f39-929b-90929e7c71c4","alpha-b":"df791de5-fd5c-487f-8349-65dffc089458"};
+const pagedId="52b64cd1-fd53-4324-847e-45d6bed59664";
 const entry=process.env.EXPLORE_PGLITE_ENTRY;
 
 test.skipIf(!entry)("signed-in study buttons retry uncertain save, reopen a stored report and export the same summary in a fresh session",async()=>{
@@ -37,7 +38,7 @@ test.skipIf(!entry)("signed-in study buttons retry uncertain save, reopen a stor
   const {PGlite}=await import(/* @vite-ignore */pathToFileURL(entry).href);
   const dir=await mkdtemp(join(tmpdir(),"explore-ui-alpha-pg-"));
   let db=new PGlite(dir);
-  let lost=true;let createCount=0;const uploads:string[]=[];
+  let lost=true;let createCount=0;let reportRequests=0;const uploads:string[]=[];
   const api=localFrequencyReportApi({enabled:true,getIdentity:async token=>["alpha-a","alpha-b"].includes(token)?{issuer:auth.issuer,subject:token}:null,
     pool:{connect:async()=>({query:(sql:string,params?:unknown[])=>db.query(sql,params),release(){}})}});
   const fixture=await importDatasetBuffer(new TextEncoder().encode(file).buffer,"Alpha study.csv");
@@ -81,13 +82,18 @@ test.skipIf(!entry)("signed-in study buttons retry uncertain save, reopen a stor
     if(!studyIds[owner])return new Response(null,{status:401});
     const url=new nativeURL(req.url);
     if(url.pathname==="/.netlify/functions/alpha-frequency-report"){
+      reportRequests++;
       const body=req.method==="POST"?await req.clone().json():null;
       if(body)uploads.push(body.id);
       const result=await api(req);
       if(result.status===201){createCount++;if(lost){lost=false;throw Error("Lost acknowledgement after durable save.");}}
       return result;
     }
-    if(url.searchParams.has("list"))return Response.json({studies:[{id:studyIds[owner],title:owner==="alpha-a"?"Study A":"Study B"}],nextCursor:null});
+    if(url.searchParams.has("list"))return Response.json({studies:[{id:studyIds[owner],title:owner==="alpha-a"?"Study A":"Study B"},...(owner==="alpha-a"?[{id:pagedId,title:"Paged fixture"}]:[])],nextCursor:null});
+    if(owner==="alpha-a" && url.searchParams.get("id")===pagedId) {
+      const page=Number(url.searchParams.get("page")??0);
+      return Response.json({id:pagedId,kind:"paged",title:"Paged fixture",rowCount:2,headers:["brand"],page,pageCount:2,start:page,rows:[[page?"Second-page brand":"First-page brand"]]});
+    }
     if(url.searchParams.get("id")===studyIds[owner])return Response.json({id:studyIds[owner],study:{dataset:datasets[owner]}});
     return new Response(null,{status:404});
   }));
@@ -136,6 +142,18 @@ test.skipIf(!entry)("signed-in study buttons retry uncertain save, reopen a stor
     await click("Download frequency CSV");
     expect(clickAnchor).toHaveBeenCalledOnce();
     expect(await exports[0].text()).toContain('"Café, Inc",1,3,1,33.3');
+    const requestsBeforePaging=reportRequests;
+    await click("Open Paged fixture");
+    await until(()=>node.textContent!.includes("First-page brand"));
+    expect(find("Save frequency report")).toBeUndefined();
+    expect(find("Load saved frequency reports")).toBeUndefined();
+    expect(node.textContent).toContain("report saving are not connected");
+    await click("Next page");
+    await until(()=>node.textContent!.includes("Second-page brand"));
+    expect(node.textContent).not.toContain("First-page brand");
+    expect(find("Save frequency report")).toBeUndefined();
+    expect(find("Download frequency CSV")).toBeUndefined();
+    expect(reportRequests).toBe(requestsBeforePaging);
   }finally{
     await act(async()=>root.unmount());node.remove();clickAnchor.mockRestore();vi.unstubAllGlobals();vi.unstubAllEnvs();
     await db.close();await rm(dir,{recursive:true,force:true});auth.reportDev=false;

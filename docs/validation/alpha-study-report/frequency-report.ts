@@ -63,31 +63,40 @@ async function scoped<T>(pool: Pool, owner: Identity, run: (db: Lease) => Promis
 const fields = "r.id, r.study_id AS \"studyId\", r.field_index AS \"fieldIndex\", r.field_id AS \"fieldId\"";
 
 async function save(db: Lease, owner: Identity, body: Input) {
-  // Insert from the authoritative, owner-filtered study in one statement.
-  // Source contents and rows are never returned or copied into the report.
-  const args=[owner.issuer,owner.subject,body.id,body.studyId,body.fieldIndex,body.fieldId];
-  const result=await db.query(`insert into ${reports} as r
-    (owner_issuer,owner_subject,id,study_id,field_index,field_id,source_revision)
-    select $1,$2,$3::uuid,s.id,$5::integer,$6,${revision} from ${studies} s
-    where s.owner_issuer=$1 and s.owner_subject=$2 and s.id=$4::uuid
+  // Check the exact summary before acknowledging a report. Repeat the
+  // revision predicate at insertion so a changed source cannot slip between
+  // the availability check and the durable definition write.
+  const sourceArgs=[owner.issuer,owner.subject,body.studyId,body.fieldIndex,body.fieldId];
+  const eligible = `s.owner_issuer=$1 and s.owner_subject=$2 and s.id=$3::uuid
       and lower(s.file_name) like '%.csv' and octet_length(s.file_bytes) between 1 and 65536
       and octet_length(s.study::text)<=262144 and s.study->'dataset'->>'fileType'='csv'
       and case when jsonb_typeof(s.study#>'{dataset,rows}')='array'
         then jsonb_array_length(s.study#>'{dataset,rows}') between 1 and 50000
           and s.study#>'{dataset,rowCount}'=to_jsonb(jsonb_array_length(s.study#>'{dataset,rows}'))
         else false end
-      and jsonb_typeof(s.study->'dataset'->'fields'->$5::integer->'id')='string'
-      and s.study->'dataset'->'fields'->$5::integer->>'id'=$6
-      and jsonb_typeof(s.study->'dataset'->'fields'->$5::integer->'sourceColumn')='string'
-      and s.study->'dataset'->'fields'->$5::integer->>'sourceColumn' <> ''
-    on conflict (owner_issuer,owner_subject,id) do nothing returning ${fields}`, args);
+      and jsonb_typeof(s.study->'dataset'->'fields'->$4::integer->'id')='string'
+      and s.study->'dataset'->'fields'->$4::integer->>'id'=$5
+      and jsonb_typeof(s.study->'dataset'->'fields'->$4::integer->'sourceColumn')='string'
+      and s.study->'dataset'->'fields'->$4::integer->>'sourceColumn' <> ''`;
+  const checked=await db.query(`select s.study->'dataset' as dataset, ${revision} as source_revision
+    from ${studies} s where ${eligible}`,sourceArgs);
+  const source=checked.rows[0];
+  if(!source) return notFound();
+  const summary=studyFrequency(source.dataset as ImportedDatasetRecord,body.fieldIndex);
+  if(!summary?.distribution.available)
+    return reply(409,{error:"Exact report frequencies are unavailable. No report was saved."});
+  const result=await db.query(`insert into ${reports} as r
+    (owner_issuer,owner_subject,id,study_id,field_index,field_id,source_revision)
+    select $1,$2,$6::uuid,s.id,$4::integer,$5,${revision} from ${studies} s
+    where ${eligible} and ${revision}=$7
+    on conflict (owner_issuer,owner_subject,id) do nothing returning ${fields}`, [...sourceArgs,body.id,source.source_revision]);
   if(result.rows.length) return reply(201,result.rows[0]);
   const prior=await db.query(`select ${fields}, r.source_revision=${revision} as unchanged
     from ${reports} r join ${studies} s on
     (s.owner_issuer,s.owner_subject,s.id)=(r.owner_issuer,r.owner_subject,r.study_id)
-    where r.owner_issuer=$1 and r.owner_subject=$2 and r.id=$3::uuid`, args.slice(0,3));
+    where r.owner_issuer=$1 and r.owner_subject=$2 and r.id=$3::uuid`, [owner.issuer,owner.subject,body.id]);
   const saved=prior.rows[0];
-  if(!saved) return notFound();
+  if(!saved) return reply(409,{error:"The source study changed before the report was saved."});
   if(saved.studyId!==body.studyId||saved.fieldIndex!==body.fieldIndex||saved.fieldId!==body.fieldId||saved.unchanged!==true)
     return reply(409,{error:"The save reference or source changed. The original report was not overwritten."});
   const { unchanged: _checked, ...ack }=saved;

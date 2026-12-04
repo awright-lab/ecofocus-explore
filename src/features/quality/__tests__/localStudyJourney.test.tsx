@@ -8,6 +8,8 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import App from '../../../App';
 import {loadDashboardWorkspace,workspaceStorageKey} from '../../document/workspacePersistence';
+import {saveDashboardWorkspace} from '../../document/workspacePersistence';
+import {importDatasetBuffer} from '../../data/datasetImportModel';
 import {workspaceSaveSession} from '../../document/workspaceSaveSession';
 import {createLocalCsvImportController,type CsvImportRequest,type CsvImportMessage} from '../../data/localCsvImportProtocol';
 import type {LocalCsvWorker} from '../../data/localCsvImportJob';
@@ -76,3 +78,57 @@ it.each(['none','import','analysis'] as const)('imports1000x30, creates a350-cel
  expect(table.getElementsByTagName('f')).toHaveLength(0);expect(table.documentElement.textContent).toContain('=1+1');expect(URL.revokeObjectURL).toHaveBeenCalledOnce();expect(loadDashboardWorkspace().reports.map(r=>r.draft)).toEqual(saved.reports.map(r=>r.draft));expect(loadDashboardWorkspace().importedDatasets).toEqual(saved.importedDatasets);expect(fetch).not.toHaveBeenCalled();
  if(process.env.ECOFOCUS_JOURNEY_ARTIFACTS){const directory=process.env.ECOFOCUS_JOURNEY_ARTIFACTS;mkdirSync(directory,{recursive:true});writeFileSync(join(directory,`journey-${failure}.xlsx`),bytes);writeFileSync(join(directory,`journey-${failure}-oracle.json`),JSON.stringify({sourceRows:f.rows,columns:tile.result.columns,table:tile.result.table}));}
 },45_000);
+
+it('re-imports a retired server study as a separate local study and preserves the saved reference and reports', async () => {
+ vi.stubEnv('VITE_DATASET_IMPORT_PROVIDER', '');
+ const csv = 'Answer,Group\nYes,A\nNo,B\nYes,A';
+ const fileName = 'synthetic-legacy-study.csv';
+ const {dataset} = await importDatasetBuffer(new TextEncoder().encode(csv).buffer, fileName);
+ expect(dataset).toBeDefined();
+ const legacy = {
+  ...dataset!,
+  id: 'synthetic-legacy-reference',
+  title: 'Older server study',
+  sourceType: 'netlify' as const,
+  remote: {provider: 'netlify' as const, projectUrl: 'https://fixture.invalid', bucket: 'fixture', objectPath: 'synthetic-only', uploadedAt: dataset!.importedAt},
+  rows: []
+ };
+ const workspace = loadDashboardWorkspace();
+ expect(saveDashboardWorkspace({...workspace, importedDatasets: [legacy]})).toBe(true);
+ const before = structuredClone(loadDashboardWorkspace());
+ await act(async () => root.render(<App/>));
+ async function showLibrary() {
+  const nav = () => document.querySelector<HTMLButtonElement>('button[data-section="data"]');
+  await until(() => Boolean(nav()));
+  await act(async () => nav()!.click());
+ }
+ await showLibrary();
+ const card = () => Array.from(document.querySelectorAll('article.workspace-dataset-card')).find(element => element.querySelector('h3')?.textContent === legacy.title);
+ await until(() => Boolean(card()));
+ expect(card()?.textContent).toContain('use Import data to add it as a new study');
+ expect(card()?.textContent).not.toContain('Ready for analysis');
+ expect(card()?.querySelector<HTMLButtonElement>('[data-local-study-id]')?.disabled).toBe(true);
+ expect(loadDashboardWorkspace()).toEqual(before);
+ await act(async () => {
+  const input = document.querySelector<HTMLInputElement>('[aria-label="Import study file"]')!;
+  Object.defineProperty(input, 'files', {configurable:true, value:[new File([csv],fileName)]});
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ await until(() => loadDashboardWorkspace().importedDatasets.length === 2);
+ const saved = structuredClone(loadDashboardWorkspace());
+ const local = saved.importedDatasets.find(item => !item.remote)!;
+ expect(local.id).not.toBe(legacy.id);
+ expect(local.rows).toEqual(dataset!.rows);
+ expect(saved.importedDatasets.find(item => item.id === legacy.id)).toEqual(before.importedDatasets[0]);
+ expect(saved.reports).toEqual(before.reports);
+ expect(saved.publishedSnapshots).toEqual(before.publishedSnapshots);
+ await act(async () => root.unmount());
+ workspaceSaveSession.remember(null);
+ root = createRoot(host);
+ await act(async () => root.render(<App/>));
+ await showLibrary();
+ await until(() => Boolean(card()));
+ expect(loadDashboardWorkspace()).toEqual(saved);
+ expect(document.querySelector<HTMLButtonElement>(`[data-local-study-id="${local.id}"]`)?.disabled).toBe(false);
+ expect(fetch).not.toHaveBeenCalled();
+}, 25_000);

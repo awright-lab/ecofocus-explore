@@ -80,7 +80,16 @@ test.skipIf(!entry)("fresh durable PostgreSQL reopen, isolation, retry and match
     }
     for(const [id,owner] of [[aStudy,owners.A],[bStudy,owners.B]] as const)
       await db.query("insert into explore_study_private.owned_studies values ($1,$2,$3,$4,'synthetic.csv',$5)",[id,owner.issuer,owner.subject,studyData,Buffer.from(fixtureCsv)]);
+    const unsupportedCsv="brand,comment\n"+Array.from({length:513},(_,i)=>`Brand ${i},fixture\n`).join("");
+    const unsupported=await importDatasetBuffer(new TextEncoder().encode(unsupportedCsv).buffer,"unsupported.csv");
+    if(!unsupported.dataset) throw Error("Missing unsupported fixture");
+    const unsupportedId="88e83673-8b03-403e-a23a-49f345d861e6";
+    await db.query("insert into explore_study_private.owned_studies values ($1,$2,$3,$4,'unsupported.csv',$5)",[unsupportedId,owners.A.issuer,owners.A.subject,{dataset:unsupported.dataset},Buffer.from(unsupportedCsv)]);
     await db.exec("set role alpha_fixture");
+    const rejected=await api(post({...first,studyId:unsupportedId,fieldId:unsupported.dataset.fields[0].id}));
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toEqual({error:"Exact report frequencies are unavailable. No report was saved."});
+    expect(await (await api(get("study="+unsupportedId))).json()).toEqual({reports:[]});
     expect((await api(post(first,"no-session"))).status).toBe(401);
     expect((await api(post({...first, rows:["no raw rows"]}))).status).toBe(400);
     expect((await api(post({...first, fieldIndex:1}))).status).toBe(404);

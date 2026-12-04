@@ -32,3 +32,24 @@ temporary access are not part of this report source review.
 - Run a release-equivalent verification of sign-in, owner scope, revision
   matching, rollback and export. Keep large reports out of scope until
   exact totals can be computed across every persisted batch.
+
+## Main comparison and default behavior
+
+Retargeting #25 to main would include the inherited foundation, not just the
+report changes. The current normal Netlify build packages the Functions
+directory. The legacy remote import, field and query routes return 410 even
+when the Study Library UI is off. New imports default to browser storage; the
+release preview must leave `VITE_DATASET_IMPORT_PROVIDER` unset or set to `local`.
+Rehearse signed-out import, analysis, save and reopen on the release preview.
+Older Netlify references stay visible but no longer count as ready to analyze.
+Reimport adds the source file as a separate study without claiming ownership,
+replacing references, or relinking existing reports. If the source file is
+unavailable, keep the browser reference and make no recovery claim. Do not
+restore unauthenticated data access to pass this gate.
+
+The local report rehearsal checks summary availability against the complete
+stored CSV before confirming a report. It pins the checked source revision at
+insertion. A paged-study view does not offer saving or exporting a frequency
+report and must not send any report API requests. The hosted adapter, dedicated
+database privileges and private release-equivalent acceptance remain separate
+release gates. No live migration is part of this checkpoint.

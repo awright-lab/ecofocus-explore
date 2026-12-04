@@ -32,6 +32,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { workspaceSaveFailureMessage, workspaceSaveSession } from "../document/workspaceSaveSession";
 import { useSessionPreference } from "./useSessionPreference";
 import { deferredWorkspaceImports } from "../document/deferredWorkspaceImports";
+import { isLegacyNetlifyStudy, legacyNetlifyStudyRecovery } from "../data/legacyNetlifyStudy";
 import { importedDatasetHasQueryableRows } from "../data/importedDatasetAnalytics";
 import type {
   DashboardReportRecord,
@@ -451,7 +452,7 @@ export function WorkspaceHome({
   );
   const visibleStudies = importedDatasets.filter((dataset) => {
     const matches = `${dataset.title} ${dataset.fileName} ${dataset.fields.map((field) => field.label).join(" ")}`.toLowerCase().includes(studySearch.toLowerCase());
-    const ready = importedDatasetHasQueryableRows(dataset);
+    const ready = !isLegacyNetlifyStudy(dataset) && importedDatasetHasQueryableRows(dataset);
     return matches && (studyFilter === "all" || (studyFilter === "ready" ? ready : !ready));
   }).sort((a, b) => studySort === "title" ? a.title.localeCompare(b.title) : studySort === "rows" ? b.rowCount - a.rowCount : new Date(b.importedAt).getTime() - new Date(a.importedAt).getTime());
   const latestReport = [...reports].sort((a, b) =>
@@ -467,7 +468,7 @@ export function WorkspaceHome({
     );
   const compactHome = homeSection === "data" || !introductionExpanded;
   const usableDatasets = importedDatasets.filter(
-    importedDatasetHasQueryableRows,
+    (dataset) => !isLegacyNetlifyStudy(dataset) && importedDatasetHasQueryableRows(dataset),
   );
   const metadataRichDatasets = importedDatasets.filter(
     (dataset) => dataset.importMetadata?.metadataQuality === "metadata_rich",
@@ -543,6 +544,7 @@ export function WorkspaceHome({
   }
 
   function analyzeStudy(dataset: ImportedDatasetRecord) {
+    if (isLegacyNetlifyStudy(dataset)) return;
     const next = createNewReportFromSeed(workspace);
     next.report.title = `${dataset.title} analysis`;
     next.report.draft.title = next.report.title;
@@ -2139,6 +2141,7 @@ export function WorkspaceHome({
               <div className="workspace-dataset-grid">
                 {visibleStudies.map((dataset) => {
                   const summary = buildImportedDatasetStructureSummary(dataset);
+                  const legacy = isLegacyNetlifyStudy(dataset);
                   return (
                     <article
                       className="workspace-dataset-card"
@@ -2160,12 +2163,12 @@ export function WorkspaceHome({
                       </div>
                       <div className="workspace-dataset-structures">
                         <span>
-                          {importedDatasetHasQueryableRows(dataset)
+                          {legacy ? "Re-import to analyze" : importedDatasetHasQueryableRows(dataset)
                             ? "Ready for analysis"
                             : dataset.rowCount > 0 ? "Re-import to analyze" : "Labels imported"}
                         </span>
                         <span>
-                          {dataset.remote?.provider
+                          {legacy ? "Legacy server reference" : dataset.remote?.provider
                             ? "Saved for this workspace"
                             : "Local draft"}
                         </span>
@@ -2186,7 +2189,8 @@ export function WorkspaceHome({
                           </dd>
                         </div>
                       </dl>
-                      <button data-local-study-id={dataset.id} type="button" className="workspace-study-analyze" onClick={() => analyzeStudy(dataset)} disabled={!importedDatasetHasQueryableRows(dataset)}>Analyze this study <ArrowRight size={16} /></button>
+                      {legacy && <p>{legacyNetlifyStudyRecovery}</p>}
+                      <button data-local-study-id={dataset.id} type="button" className="workspace-study-analyze" onClick={() => analyzeStudy(dataset)} disabled={legacy || !importedDatasetHasQueryableRows(dataset)}>Analyze this study <ArrowRight size={16} /></button>
                       <div className="workspace-dataset-structures">
                         <span>
                           {dataset.importMetadata?.metadataQuality ===
@@ -2204,7 +2208,7 @@ export function WorkspaceHome({
                         <span>{summary.segmentLabel}</span>
                         <span>{summary.bannerLabel}</span>
                       </div>
-                      {dataset.importStatus?.detail && (
+                      {!legacy && dataset.importStatus?.detail && (
                         <p>
                           {dataset.importStatus.detail.replace(
                             /Netlify Database/g,
@@ -2222,7 +2226,7 @@ export function WorkspaceHome({
                         ))}
                       </div>
                       <p>
-                        {dataset.notes[0] ??
+                        {legacy ? "This card shows only the details already saved in this browser." : dataset.notes[0] ??
                           "Initial variable catalog generated from imported columns."}
                       </p>
                     </article>
