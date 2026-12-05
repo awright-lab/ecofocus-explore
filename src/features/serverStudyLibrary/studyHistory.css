@@ -1,0 +1,4 @@
+.study-history { min-width: 0; }
+.study-history-scroll { max-width: 100%; overflow-x: auto; }
+.study-history-scroll:focus-visible { outline: 2px solid #176b47; outline-offset: 2px; }
+.study-history-scroll th, .study-history-scroll td { overflow-wrap: anywhere; text-transform: none; }

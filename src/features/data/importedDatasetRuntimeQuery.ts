@@ -1,3 +1,4 @@
+import { legacyNetlifyStudyRecovery } from "./legacyNetlifyStudy";
 import type { AnalyticsQueryResponse } from "../../../shared/types/analytics";
 import { type ImportedDatasetQueryConfig, runImportedDatasetQuery } from "./importedDatasetAnalytics";
 import { assertImportedQueryResponse, queryResponseObject } from "./importedQueryResponse";
@@ -33,6 +34,7 @@ export async function runImportedDatasetQueryForRuntime(config: ImportedDatasetQ
   });
 
   checkCancellation();
+  if (response.status === 410) throw new Error(legacyNetlifyStudyRecovery);
   const payload = await response.json().catch(() => null) as unknown;
   checkCancellation();
   if (!response.ok || queryResponseObject(payload) && Object.hasOwn(payload,"error")) {

@@ -567,7 +567,7 @@ export function GuidedDataQueryModal({
             </div>
             <label className="guided-field-search">Find a question or field<input type="search" placeholder="Search wording, topic or field name" value={fieldSearch} onChange={(event) => setFieldSearch(event.target.value)} /></label>
             {fieldSearch && <p className="field-search-help" role="status">Your selected question stays available while you search. <button type="button" onClick={() => setFieldSearch("")}>Clear field search</button></p>}
-            {datasetMode === "imported" && importedDataset?.remote?.provider === "netlify" && importedDataset.fields.length < importedDataset.fieldCount && <p className="field-search-help">Search covers loaded fields. Use Advanced sources to browse the full remote field list.</p>}
+            {datasetMode === "imported" && importedDataset?.remote?.provider === "netlify" && importedDataset.fields.length < importedDataset.fieldCount && <p className="field-search-help">Search covers only the saved field preview for this older study.</p>}
             {datasetMode === "seeded" ? (
               <><label>
                 Question / variable
@@ -967,7 +967,7 @@ export function GuidedDataQueryModal({
                 <small>Showing up to 6 answers and 3 groups. Creating calculates the full result again and adds it to the page. Numeric results retain calculation precision; displayed values may be rounded.</small>
                 <button ref={inspectAction} type="button" className="secondary" disabled={creating || backgroundPreview.busy} onClick={() => { openingPreviewOwner.current = document.activeElement; setInspectedPreview(resultPreview); }}>Inspect complete preview</button>
                 {resultPreview.warnings.length > 0 && <ul aria-label="Analysis data quality notices">{resultPreview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
-              </> : previewFailure ? <p role="alert">{previewFailure}</p> : <p>{importedDataset?.remote?.provider === "netlify" ? "This study is queried securely on the server when you create the analysis." : backgroundPreviewRequired ? "Choose Calculate preview in background to inspect this setup before creating." : "Choose a supported question and calculation to preview the results."}</p>}
+              </> : previewFailure ? <p role="alert">{previewFailure}</p> : <p>{importedDataset?.remote?.provider === "netlify" ? "This older study needs its server data for new analysis. If it is unavailable, re-import the original file as a new study." : backgroundPreviewRequired ? "Choose Calculate preview in background to inspect this setup before creating." : "Choose a supported question and calculation to preview the results."}</p>}
             </section>
           </aside>
         </fieldset>

@@ -1,3 +1,5 @@
+import { isOwnershipPilot, pilotSession, pilotWorkspaceKey, samePilotSession } from "../ownershipPilot/pilotEnvironment";
+import { activeIdentity, isScopedSessionMode, isServerStudyLibraryMode, sameIdentity, scopedWorkspaceKey } from "../sessionAdapter/sessionAdapter";
 import { assertReadableInsightPlans } from '../significance-review/savedReportInsightPlans';
 import { assertRefreshedReportReady } from "../report-refresh/reportRefreshReadiness";
 import { assertResponseCodebooks } from "../../../shared/types/responseCoding";
@@ -204,6 +206,20 @@ export type StoredWorkspaceSource = { key: typeof workspaceStorageKey | typeof l
 // Capture the exact winning source once. Empty or damaged newer saves must not
 // fall through to an older source, and readers never repair/write storage.
 export function readStoredWorkspaceSource(storage: Pick<Storage, "getItem"> = window.localStorage): StoredWorkspaceSource | null {
+  // Server-study experiment does not read or migrate browser workspace copies.
+  if (isServerStudyLibraryMode()) return null;
+  if (isScopedSessionMode()) {
+    const identity = activeIdentity();
+    if (!identity) return null;
+    const raw = storage.getItem(scopedWorkspaceKey(identity));
+    return raw === null ? null : { key: workspaceStorageKey, raw };
+  }
+  if (isOwnershipPilot()) {
+    const key = pilotWorkspaceKey();
+    if (!key) return null;
+    const raw = storage.getItem(key);
+    return raw === null ? null : { key: workspaceStorageKey, raw };
+  }
   for (const key of [workspaceStorageKey, legacyWorkspaceStorageKey, storageKey] as const) {
     const raw = storage.getItem(key);
     if (raw !== null) return { key, raw };
@@ -384,10 +400,27 @@ function isStorageQuotaError(error: unknown) {
 }
 
 export function writeDashboardWorkspaceVersion(workspace: DashboardWorkspace): { version: string } | false {
+  // Do not persist study content or report copies to browser storage in this experiment.
+  if (isServerStudyLibraryMode()) return false;
+  const scoped = isScopedSessionMode();
+  const identity = scoped ? activeIdentity() : null;
+  if (scoped && !identity) return false;
+  const pilot = isOwnershipPilot();
+  const session = pilot ? pilotSession() : null;
+  const pilotKey = pilot ? pilotWorkspaceKey() : null;
+  if (pilot && (!session || !pilotKey)) return false;
   const compactWorkspace = compactWorkspaceForStorage(workspace);
   try {
     const version = JSON.stringify(compactWorkspace);
-    window.localStorage.setItem(workspaceStorageKey, version);
+    if (pilot && !samePilotSession(session)) return false;
+    if (scoped && !sameIdentity(identity, activeIdentity())) return false;
+    const key = identity ? scopedWorkspaceKey(identity) : pilotKey ?? workspaceStorageKey;
+    window.localStorage.setItem(key, version);
+    if (scoped && !sameIdentity(identity, activeIdentity())) return false;
+    if (pilot && !samePilotSession(session)) {
+      window.localStorage.removeItem(pilotKey!);
+      return false;
+    }
     return { version };
   } catch (error) {
     // The payload is already compact. Retrying the identical write cannot make

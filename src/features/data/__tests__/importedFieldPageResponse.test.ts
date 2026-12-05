@@ -46,3 +46,10 @@ it('handles malformed server error details without a type error',async()=>{
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:false,status:503,json:async()=>({error:'Fields unavailable',details:'not an array'})}));
  await expect(listImportedDatasetFieldsFromNetlify({datasetId:'known-study',offset:0,limit:120})).rejects.toThrow('Fields unavailable');
 });
+
+it('points retired field references to a separate reimport without reading the retired response',async()=>{
+ const json=vi.fn();
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:false,status:410,json}));
+ await expect(listImportedDatasetFieldsFromNetlify({datasetId:'synthetic-reference',offset:0,limit:120})).rejects.toThrow('add it as a new study');
+ expect(json).not.toHaveBeenCalled();
+});

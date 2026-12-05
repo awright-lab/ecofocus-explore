@@ -1,4 +1,5 @@
-import { importDatasetBuffer, type DatasetImportLimits } from "./datasetImportModel";
+import { readCsvRows } from "../../../shared/durableCsv/readCsvRows";
+import { importDatasetBuffer, importBoundedCsvRows, type DatasetImportLimits } from "./datasetImportModel";
 import type { ImportedDatasetRecord } from "../../../shared/types/dashboard";
 import { assertJsonSize } from "../../../shared/jsonSizeBudget";
 
@@ -11,7 +12,7 @@ export const localCsvLimits: DatasetImportLimits = {
 export const localCsvMaxBytes = 16 * 1024 * 1024;
 export const localCsvPacketChars = 256 * 1024;
 export const localCsvHeaderChars = 2 * 1024 * 1024;
-export type CsvImportRequest = { type: "start"; file: Blob; name: string } | { type: "ack"; sequence: number };
+export type CsvImportRequest = { type: "start"; file: Blob; name: string; boundedCsv?: boolean } | { type: "ack"; sequence: number };
 export type CsvImportMessage =
   | { type: "phase"; phase: "reading" | "parsing" }
   | { type: "header"; json: string; previewIndexes: number[] }
@@ -30,16 +31,36 @@ export function createLocalCsvImportController(send: (message: CsvImportMessage)
       send(message);
     });
   }
-  async function start(file: Blob, name: string) {
+  async function start(file: Blob, name: string, boundedCsv = false) {
     try {
       if (!["csv", "sav"].includes(format) || !name.toLowerCase().endsWith(`.${format}`) || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > localCsvMaxBytes) {
         throw new Error(`Choose a ${format.toUpperCase()} file up to 16 MiB for local import.`);
       }
       send({ type: "phase", phase: "reading" });
-      const buffer = await file.arrayBuffer();
-      if (buffer.byteLength !== file.size) throw new Error("The source file could not be read completely.");
-      send({ type: "phase", phase: "parsing" });
-      const result = await importDatasetBuffer(buffer, name, format, localCsvLimits);
+      let result;
+      if (boundedCsv && format === "csv") {
+        send({ type: "phase", phase: "parsing" });
+        const chunkBytes = 16 * 1024;
+        async function* chunks() {
+          for (let offset = 0; offset < file.size; offset += chunkBytes) {
+            const part = new Uint8Array(await file.slice(offset, offset + chunkBytes).arrayBuffer());
+            if (part.length !== Math.min(chunkBytes, file.size - offset) || part.includes(0)) throw new Error("CSV text could not be decoded safely. Export the source file as UTF-8 CSV.");
+            yield part;
+          }
+        }
+        const matrix: string[][] = []; let width = 0;
+        for await (const row of readCsvRows(chunks(), { maxChunkBytes: chunkBytes, maxFieldChars: localCsvLimits.maxValueChars, maxColumns: localCsvLimits.maxFields, maxRows: localCsvLimits.maxRows + 1 })) {
+          width = Math.max(width, row.length);
+          if (matrix.length > localCsvLimits.maxRows || matrix.length > Math.floor(localCsvLimits.maxCells / width)) throw new Error("This study exceeds the local import row, field or cell budget. No partial study was imported.");
+          matrix.push(row);
+        }
+        result = importBoundedCsvRows(matrix, name, localCsvLimits);
+      } else {
+        const buffer = await file.arrayBuffer();
+        if (buffer.byteLength !== file.size) throw new Error("The source file could not be read completely.");
+        send({ type: "phase", phase: "parsing" });
+        result = await importDatasetBuffer(buffer, name, format, localCsvLimits);
+      }
       if (!result.dataset || result.error) throw new Error(result.error ?? `The ${format.toUpperCase()} could not be read.`);
       const dataset = result.dataset;
       const { rows, previewRows, fields, ...metadata } = dataset;
@@ -88,7 +109,7 @@ export function createLocalCsvImportController(send: (message: CsvImportMessage)
         const resume = waiting.resume; waiting = undefined; resume();
       }
     } else if (!started && message.type === "start") {
-      started = true; void start(message.file, message.name);
+      started = true; void start(message.file, message.name, message.boundedCsv);
     }
   };
 }

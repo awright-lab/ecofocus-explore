@@ -18,7 +18,7 @@ function envValue(key: string) {
 function importProvider(): "local" | "netlify" | "supabase" {
   const provider = envValue("VITE_DATASET_IMPORT_PROVIDER").toLowerCase();
   if (provider === "local" || provider === "supabase" || provider === "netlify") return provider;
-  return "netlify";
+  return "local";
 }
 
 export async function importDatasetForWorkspace(file: File): Promise<WorkspaceDatasetImportResult> {
