@@ -63,8 +63,7 @@ export async function serveOwnedStudies(event: HandlerEvent, privatePreview: boo
   try {
     const supabase = studyProvider(privatePreview) === "insightcanvas-supabase";
     const previewConfig = () => privatePreviewPoolConfig(connectionString, owner.issuer,
-      process.env.EXPLORE_PR25_POOLER_HOST ?? "", "explore_pr25_study_service",
-      process.env.EXPLORE_PR25_POOLER_CA ?? "");
+      process.env.EXPLORE_PR25_POOLER_HOST ?? "", "explore_pr25_study_service");
     const table = supabase ? "explore_study_private.owned_studies" : "owned_studies";
     const pool = privatePreview
       ? (previewPool ??= new pg.Pool(previewConfig()))

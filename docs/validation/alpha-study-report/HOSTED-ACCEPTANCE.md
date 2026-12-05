@@ -92,7 +92,11 @@ Netlify team session before processing authentication or touching a database.
 Enabled requests still require the preview Supabase issuer, one of the two
 synthetic subjects, and the dedicated, TLS-verified preview database URL.
 The report flag does not enable Studies and the Studies flag does not enable reports.
-The hosted service never falls back to Netlify Database.
+The hosted service never falls back to Netlify Database. Study and report
+Functions bundle the public Supabase Root 2021 CA and check its fingerprint.
+Do not set `EXPLORE_PR25_POOLER_CA`; large certificates consume the shared
+Functions environment budget. This does not change the separately scoped
+direct CSV preview settings.
 
 Verify the exact new preview with both switches off (signed-out preview
 blocked, signed-in team member gets 404 on Studies, browser-local journey still

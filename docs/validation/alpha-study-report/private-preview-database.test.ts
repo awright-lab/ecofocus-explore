@@ -1,4 +1,4 @@
-import { rootCertificates } from "node:tls";
+import { X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { privatePreviewPoolConfig, validPreviewSubject } from "../../../shared/server/privatePreviewDatabase";
 
@@ -12,11 +12,13 @@ const b = "aea43f70-3737-42a8-83a1-ba375e3c07f9";
 const c = "a9fd04be-f22f-409f-a4b0-a65bb9e92308";
 
 describe("private preview database boundary", () => {
-  it("requires verified TLS with the configured project CA", () => {
-    const config = privatePreviewPoolConfig(previewUri, issuer, host, role, rootCertificates[0]);
-    expect(config.ssl).toEqual({ca:rootCertificates[0].trim(),rejectUnauthorized:true});
+  it("requires verified TLS with the bundled and fingerprint-pinned Supabase CA, without a CA variable", () => {
+    const config = privatePreviewPoolConfig(previewUri, issuer, host, role);
+    expect(config.ssl.rejectUnauthorized).toBe(true);
+    const root = new X509Certificate(config.ssl.ca);
+    expect(root.ca).toBe(true);
+    expect(root.fingerprint256).toBe("80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA");
     expect(new URL(config.connectionString).search).toBe("");
-    expect(() => privatePreviewPoolConfig(previewUri, issuer, host, role, "")).toThrow();
   });
 
   it("rejects broad roles, other hosts, session pooling and option overrides", () => {
@@ -28,7 +30,7 @@ describe("private preview database boundary", () => {
       previewUri.replace("verify-full", "disable"),
       previewUri + "&sslrootcert=other",
     ]) {
-      expect(() => privatePreviewPoolConfig(connection, issuer, host, role, rootCertificates[0])).toThrow();
+      expect(() => privatePreviewPoolConfig(connection, issuer, host, role)).toThrow();
     }
   });
 

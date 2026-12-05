@@ -30,8 +30,7 @@ function configure():Service {
   if(process.env.EXPLORE_PR25_AUTH_PROVIDER!=="insightcanvas-supabase")
     throw Error("Unexpected preview authentication provider.");
   const config=privatePreviewPoolConfig(process.env.EXPLORE_PR25_REPORT_DATABASE_URL??"",issuer,
-    process.env.EXPLORE_PR25_POOLER_HOST??"", "explore_frequency_report_service",
-    process.env.EXPLORE_PR25_POOLER_CA??"");
+    process.env.EXPLORE_PR25_POOLER_HOST??"", "explore_frequency_report_service");
   const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:5000});
   const verify=verifiedSupabaseReportIdentity(issuer,jwks);
   const pool=new pg.Pool(config);

@@ -32,7 +32,6 @@ it('requires the exact configured issuer, authenticated audience, current token 
 });
 
 it('runs the hosted entry with signed test identities and only its dedicated pool', async()=>{
- const {rootCertificates}=await import('node:tls');
  const {default:hosted}=await import('../owned-studies');
  const project='abcdefghijklmnopqrst', host='aws-1-ca-central-1.pooler.supabase.com';
  const previewIssuer='https://'+project+'.supabase.co/auth/v1';
@@ -42,7 +41,7 @@ it('runs the hosted entry with signed test identities and only its dedicated poo
  for(const [key,value] of Object.entries({
   EXPLORE_OWNED_STUDIES_ENABLED:'1', EXPLORE_PR25_AUTH_PROVIDER:'insightcanvas-supabase',
   EXPLORE_PR25_AUTH_ISSUER:previewIssuer, EXPLORE_PR25_STUDY_DATABASE_URL:db,
-  EXPLORE_PR25_POOLER_HOST:host, EXPLORE_PR25_POOLER_CA:rootCertificates[0], EXPLORE_PR25_TEST_SUBJECTS:a+','+b,
+  EXPLORE_PR25_POOLER_HOST:host, EXPLORE_PR25_TEST_SUBJECTS:a+','+b,
  })) vi.stubEnv(key,value);
  const fetchSpy=vi.fn(async(input:RequestInfo | URL)=>{
   expect(String(input)).toBe(previewIssuer+'/.well-known/jwks.json');
