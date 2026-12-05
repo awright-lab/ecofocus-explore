@@ -10,7 +10,7 @@ import { build as viteBuild } from 'vite';
 const optIn = process.argv.length === 3 && process.argv[2] === '--with-loopback-opt-in';
 if (process.argv.length !== 2 && !optIn) throw new Error('Only --with-loopback-opt-in is accepted.');
 const root = resolve(process.cwd());
-const input = await readFile(join(root, 'netlify/functions/owned-studies.ts'), 'utf8');
+const input = await readFile(join(root, 'netlify/study/owned-studies-core.ts'), 'utf8');
 for (const name of await readdir(root)) if (/^\.env(?:$|\.(?!example$))/.test(name)) throw new Error('Remove project dotenv files from this isolated worktree before building.');
 // Do not let any caller-provided Vite environment or dotenv configure a build.
 for (const key of Object.keys(process.env)) if (key.startsWith('VITE_')) delete process.env[key];
@@ -19,26 +19,10 @@ function replaceExactly(source, from, to) {
   if (source.split(from).length !== 2) throw new Error('The reviewed service changed; packaging stopped.');
   return source.replace(from, to);
 }
-let code = input.replace('./resumable-study-local', './netlify/functions/resumable-study-local');
-code = replaceExactly(code, '../../shared/studyAuthConfig', './shared/studyAuthConfig');
-code = replaceExactly(code, './batched-cross-tab', './netlify/functions/batched-cross-tab');
-code = replaceExactly(code, './batched-study-copy', './netlify/functions/batched-study-copy');
-code = replaceExactly(code, './batched-copy-recovery', './netlify/functions/batched-copy-recovery');
-code = replaceExactly(code, './owner-study-listing', './netlify/functions/owner-study-listing');
-code = replaceExactly(code, './batched-study-history', './netlify/functions/batched-study-history');
-code = replaceExactly(code, 'import { getDatabase } from "@netlify/database";\n', '');
-code = replaceExactly(code, 'let database: ReturnType<typeof getDatabase> | undefined;\n', '');
+let code = input.replaceAll('../functions/', './netlify/functions/').replaceAll('../../shared/', './shared/');
 code = replaceExactly(code,
-  '    const pool = supabase\n      ? (studyPool ??= new pg.Pool({ connectionString, max: 2 }))\n      : (database ??= getDatabase()).pool;',
-  '    if (!supabase) return unavailable();\n    const pool = (studyPool ??= new pg.Pool({ connectionString, max: 2 }));');
-code = replaceExactly(code,
-  'export const handler: Handler = async event => {',
-  `export const handler: Handler = async event => {
-  // This generated artifact can only talk to a disposable loopback database.
-  try {
-    const url = new URL(process.env.STUDY_DATABASE_URL || "");
-    if (process.env.EXPLORE_REHEARSAL_LOCAL !== "1" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) return unavailable();
-  } catch { return unavailable(); }`);
+  'export const localOwnedStudiesHandler: Handler = async event => {',
+  'export const handler: Handler = async event => {');
 if (code.includes('@netlify/database') || code.includes('getDatabase(')) throw new Error('Legacy database dependency remains.');
 const artifact = await mkdtemp(join(tmpdir(), 'ecofocus-local-preview-'));
 async function verifyBuildTree(path) {

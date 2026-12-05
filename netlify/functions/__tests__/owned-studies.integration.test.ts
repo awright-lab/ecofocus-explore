@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createRequire } from "node:module";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { getDatabase } from "@netlify/database";
-import { handler } from "../owned-studies";
+import { localOwnedStudiesHandler as handler } from "../../study/owned-studies-core";
 import { handler as oldImport } from "../dataset-import";
 import { handler as oldFields } from "../imported-dataset-fields";
 import { handler as oldQuery } from "../imported-dataset-query";
@@ -20,6 +20,8 @@ describe.skipIf(!process.env.OWNERSHIP_TEST_DATABASE_URL)("synthetic ownership o
   beforeAll(async () => {
     const target = new URL(process.env.OWNERSHIP_TEST_DATABASE_URL!);
     if (target.hostname !== "127.0.0.1" || target.pathname !== "/synthetic") throw new Error("Ownership tests require the disposable local synthetic database.");
+    process.env.EXPLORE_REHEARSAL_LOCAL = "1";
+    process.env.STUDY_DATABASE_URL = process.env.OWNERSHIP_TEST_DATABASE_URL;
     process.env.NETLIFY_DB_URL = process.env.OWNERSHIP_TEST_DATABASE_URL;
     process.env.NETLIFY_DB_DRIVER = "server";
     process.env.STUDY_AUTH_ISSUER = issuer; process.env.STUDY_AUTH_AUDIENCE = audience;

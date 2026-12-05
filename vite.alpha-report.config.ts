@@ -3,7 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 // @ts-expect-error The pinned pg driver has no installed declarations.
 import pg from "pg";
 import base from "./vite.config";
-import { localFrequencyReportApi } from "./docs/validation/alpha-study-report/frequency-report";
+import { localFrequencyReportApi } from "./shared/server/frequencyReportApi";
 
 const endpoint="/.netlify/functions/alpha-frequency-report";
 const numericLoopback=(url:URL)=>["127.0.0.1","[::1]"].includes(url.hostname);

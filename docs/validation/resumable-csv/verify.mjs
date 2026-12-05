@@ -139,13 +139,13 @@ try {
   if (!staticMode) vite = await createViteServer({ root: process.cwd(), cacheDir:join(cache,'opted-in'), configFile: join(process.cwd(), 'vite.config.ts'), server: { middlewareMode: true, host: '127.0.0.1' }, logLevel: 'error' });
   // When supplied, exercise the independently built rehearsal function.
   // Static mode serves the generated UI assets; otherwise the UI uses Vite.
+  process.env.EXPLORE_REHEARSAL_LOCAL = '1';
   let handler;
   if (artifact) {
     assert.ok(isAbsolute(artifact), 'The rehearsal artifact path must be absolute');
-    process.env.EXPLORE_REHEARSAL_LOCAL = '1';
     ({ handler } = require(join(artifact, 'functions/owned-studies.cjs')));
   } else {
-    ({ handler } = await vite.ssrLoadModule('/netlify/functions/owned-studies.ts'));
+    ({ localOwnedStudiesHandler: handler } = await vite.ssrLoadModule('/netlify/study/owned-studies-core.ts'));
   }
   assert.equal(typeof handler, 'function', 'The rehearsal function must export a handler');
   server = createHttpServer(async (req, res) => {

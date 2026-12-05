@@ -18,5 +18,5 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "include": ["src", "shared", "netlify/functions", "vite.config.ts"]
+  "include": ["src", "shared", "netlify/functions", "netlify/study", "vite.config.ts"]
 }

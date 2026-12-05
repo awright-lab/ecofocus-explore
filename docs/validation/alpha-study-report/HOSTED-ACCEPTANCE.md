@@ -78,3 +78,24 @@ If the test needs to stop, turn off the two report flags and remove only the
 temporary login access. Saved report definitions are retained; do not drop
 tables or modify existing studies as part of rollback. Verify the off state
 before ending the hosted rehearsal. No live change is made by this candidate.
+
+## Study Library release switch
+
+Normal builds use browser-local import. The hosted owner-scoped Study Library
+is off unless `EXPLORE_OWNED_STUDIES_ENABLED=1` is explicitly configured in
+Functions scope on the private candidate preview, alongside
+`VITE_EXPLORE_OWNED_STUDIES_ENABLED=1` and `VITE_SUPABASE_STUDY_LIBRARY=1`
+in Builds scope. Keep both absent or off on
+production. Outside the exact Netlify PR #25 build, the hosted UI flag is
+forced off. The server checks unpublished Deploy Preview metadata and a
+Netlify team session before processing authentication or touching a database.
+Enabled requests still require the preview Supabase issuer, one of the two
+synthetic subjects, and the dedicated, TLS-verified preview database URL.
+The report flag does not enable Studies and the Studies flag does not enable reports.
+The hosted service never falls back to Netlify Database.
+
+Verify the exact new preview with both switches off (signed-out preview
+blocked, signed-in team member gets 404 on Studies, browser-local journey still
+works), then repeat the opt-in acceptance with temporary scoped credentials
+before considering it ready for the alpha. Do not reopen retired ownerless
+routes in a rollback.

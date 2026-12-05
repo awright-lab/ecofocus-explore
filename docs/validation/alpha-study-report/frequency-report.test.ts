@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, test } from "vitest";
 import { importDatasetBuffer } from "../../../src/features/data/datasetImportModel";
 import { studyFrequency, studyFrequencyCsv } from "../../../src/features/serverStudyLibrary/studyFrequency";
-import { localFrequencyReportApi } from "./frequency-report";
+import { localFrequencyReportApi } from "../../../shared/server/frequencyReportApi";
 import { confirmFrequencyReport } from "../../../src/features/serverStudyLibrary/reportConfirmation";
 
 const url="http://127.0.0.1:8888/.netlify/functions/alpha-frequency-report";

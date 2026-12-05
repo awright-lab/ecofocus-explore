@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { expect, test, vi } from "vitest";
 import { ServerStudyLibrary } from "../../../src/features/serverStudyLibrary/ServerStudyLibrary";
 import { importDatasetBuffer } from "../../../src/features/data/datasetImportModel";
-import { localFrequencyReportApi } from "./frequency-report";
+import { localFrequencyReportApi } from "../../../shared/server/frequencyReportApi";
 
 const auth=vi.hoisted(()=>({
   account:"alpha-a",revision:"1", issuer:"http://127.0.0.1:54329/auth",
