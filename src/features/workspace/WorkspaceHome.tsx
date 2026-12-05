@@ -5,6 +5,10 @@ import { createManagedSourceRequests,managedConnectionTarget,managedInspectionTa
 import { readManagedVerification,readManagedInspection,managedResponseError,managedFailureDiagnostics } from "./managedSourceResponse";
 import { WorkspaceBackupInspector } from "./WorkspaceBackupInspector";
 import { LocalCsvImportDialog } from "./LocalCsvImportDialog";
+import { isServerStudyLibraryMode } from "../sessionAdapter/sessionAdapter";
+import { SaveConfirmationPending, saveResumableLocal, saveServerStudy } from "../serverStudyLibrary/serverStudyLibrary";
+import { ServerStudyLibrary } from "../serverStudyLibrary/ServerStudyLibrary";
+import { isLocalFrequencyReportMode } from "../serverStudyLibrary/localFrequencyReports";
 import { WorkspaceStoragePanel } from "./WorkspaceStoragePanel";
 import { WorkspaceBackupButton } from "../document/WorkspaceBackupButton";
 import {
@@ -28,6 +32,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { workspaceSaveFailureMessage, workspaceSaveSession } from "../document/workspaceSaveSession";
 import { useSessionPreference } from "./useSessionPreference";
 import { deferredWorkspaceImports } from "../document/deferredWorkspaceImports";
+import { isLegacyNetlifyStudy, legacyNetlifyStudyRecovery } from "../data/legacyNetlifyStudy";
 import { importedDatasetHasQueryableRows } from "../data/importedDatasetAnalytics";
 import type {
   DashboardReportRecord,
@@ -314,6 +319,8 @@ export function WorkspaceHome({
   workspace: DashboardWorkspace;
   onWorkspaceChange: (workspace: DashboardWorkspace) => void;
 }) {
+  const serverStudyMode = isServerStudyLibraryMode();
+  const [serverStudyRefresh, setServerStudyRefresh] = useState(0);
   const saveDashboardWorkspace = workspaceSaveSession.save;
   const saveDashboardWorkspaceAsync = workspaceSaveSession.saveAsync;
   const [isSavingNavigation, setIsSavingNavigation] = useState(false);
@@ -445,7 +452,7 @@ export function WorkspaceHome({
   );
   const visibleStudies = importedDatasets.filter((dataset) => {
     const matches = `${dataset.title} ${dataset.fileName} ${dataset.fields.map((field) => field.label).join(" ")}`.toLowerCase().includes(studySearch.toLowerCase());
-    const ready = importedDatasetHasQueryableRows(dataset);
+    const ready = !isLegacyNetlifyStudy(dataset) && importedDatasetHasQueryableRows(dataset);
     return matches && (studyFilter === "all" || (studyFilter === "ready" ? ready : !ready));
   }).sort((a, b) => studySort === "title" ? a.title.localeCompare(b.title) : studySort === "rows" ? b.rowCount - a.rowCount : new Date(b.importedAt).getTime() - new Date(a.importedAt).getTime());
   const latestReport = [...reports].sort((a, b) =>
@@ -461,7 +468,7 @@ export function WorkspaceHome({
     );
   const compactHome = homeSection === "data" || !introductionExpanded;
   const usableDatasets = importedDatasets.filter(
-    importedDatasetHasQueryableRows,
+    (dataset) => !isLegacyNetlifyStudy(dataset) && importedDatasetHasQueryableRows(dataset),
   );
   const metadataRichDatasets = importedDatasets.filter(
     (dataset) => dataset.importMetadata?.metadataQuality === "metadata_rich",
@@ -537,6 +544,7 @@ export function WorkspaceHome({
   }
 
   function analyzeStudy(dataset: ImportedDatasetRecord) {
+    if (isLegacyNetlifyStudy(dataset)) return;
     const next = createNewReportFromSeed(workspace);
     next.report.title = `${dataset.title} analysis`;
     next.report.draft.title = next.report.title;
@@ -555,6 +563,7 @@ export function WorkspaceHome({
   }
 
   async function handleImportFile(file: File | undefined) {
+    if (serverStudyMode) { setImportFeedback({ tone: "error", label: "Use Import CSV for the account-backed study library." }); return; }
     if (importInFlight.current || importCopyReview || showLocalCsvImport) return;
     if (!file) return;
     importInFlight.current=true;
@@ -615,7 +624,18 @@ export function WorkspaceHome({
     }
   }
 
-  async function addLocalCsvStudy(dataset: ImportedDatasetRecord) {
+  async function addLocalCsvStudy(dataset: ImportedDatasetRecord, sourceFile?: File, saveKey?: string) {
+    if (serverStudyMode) {
+      if (!sourceFile || !saveKey || !importOwnerMounted.current) throw new Error("Choose the source CSV again.");
+      try { await saveServerStudy(dataset, sourceFile, saveKey); }
+      catch (error) {
+        // The server may have committed even though the acknowledgement was lost.
+        if (error instanceof SaveConfirmationPending && importOwnerMounted.current) { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }
+        throw error;
+      }
+      if (importOwnerMounted.current) { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }
+      return true;
+    }
     if (!importOwnerMounted.current) throw new Error("The workspace was closed. Reopen local import to add this study.");
     const identityIssue=newImportIdentityIssue(workspaceRef.current,dataset.id);
     if(identityIssue)throw new Error(identityIssue.replace("was kept for recovery", "remains in this import review"));
@@ -629,6 +649,13 @@ export function WorkspaceHome({
       label: saved ? `${dataset.title} was imported locally and saved.` : `${dataset.title} was added locally, but saving failed. Keep this session open and retry saving.`,
     });
     return saved;
+  }
+
+  async function saveResumablePreview(file: File) {
+    if (!serverStudyMode || !importOwnerMounted.current) throw new Error("Choose the source CSV again.");
+    await saveResumableLocal(file);
+    if (importOwnerMounted.current) { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }
+    return true;
   }
 
   async function addReviewedLocalStudy(dataset:ImportedDatasetRecord){
@@ -996,7 +1023,7 @@ export function WorkspaceHome({
           onClick={() => setHomeSection("data")}
         >
           <Database size={18} />
-          Study library<span>{importedDatasets.length}</span>
+          Study library{!serverStudyMode && <span>{importedDatasets.length}</span>}
         </button>
         <div className="studio-nav-divider" />
         <button type="button" onClick={openExample} disabled={isSavingNavigation}>
@@ -1010,7 +1037,7 @@ export function WorkspaceHome({
         </button>
         <div className="studio-home-nav-note">
           <span className="studio-live-dot" />
-          Local workspace<small>Saved on this browser</small>
+          {serverStudyMode ? <>Study library<small>Account-backed experiment</small></> : <>Local workspace<small>Saved on this browser</small></>}
         </div>
       </aside>
       <div className="studio-home-main">
@@ -1023,8 +1050,8 @@ export function WorkspaceHome({
             </strong>
           </div>
           <div className="workspace-home-header__actions">
-            <button type="button" className="workspace-home-secondary" disabled={isImporting} onClick={() => setShowLocalCsvImport(true)}>Import local CSV or SPSS</button>
-            <WorkspaceBackupButton getWorkspace={() => workspaceRef.current} className="workspace-home-secondary" onFeedback={(text, failed) => setBackupFeedback({text, failed})} />
+            <button type="button" className="workspace-home-secondary" disabled={isImporting} onClick={() => setShowLocalCsvImport(true)}>{serverStudyMode ? "Import CSV" : "Import local CSV or SPSS"}</button>
+            {!serverStudyMode && <><WorkspaceBackupButton getWorkspace={() => workspaceRef.current} className="workspace-home-secondary" onFeedback={(text, failed) => setBackupFeedback({text, failed})} />
             <button
               type="button"
               className="workspace-home-secondary"
@@ -1046,14 +1073,13 @@ export function WorkspaceHome({
             >
               <Plus size={16} />
               New report
-            </button>
+            </button></>}
           </div>
         </header>
         {backupFeedback && <p className="workspace-backup-feedback" role={backupFeedback.failed ? "alert" : "status"}>{backupFeedback.text}</p>}
         {isSavingNavigation && <p className="workspace-backup-feedback" role="status">Saving workspace before opening...</p>}
-        <WorkspaceStoragePanel workspace={workspace} />
-        <WorkspaceBackupInspector workspace={workspace} />
-        {showLocalCsvImport && !importCopyReview && <LocalCsvImportDialog studies={workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addLocalCsvStudy} onClose={() => setShowLocalCsvImport(false)} />}
+        {serverStudyMode ? <p role="status">{isLocalFrequencyReportMode() ? "Study files and frequency reports can be saved in this local test. Full workspace saving is unavailable." : "Study files are stored for this account. Report and workspace saving are not available in this local experiment."}</p> : <><WorkspaceStoragePanel workspace={workspace} /><WorkspaceBackupInspector workspace={workspace} /></>}
+        {showLocalCsvImport && !importCopyReview && <LocalCsvImportDialog serverMode={serverStudyMode} studies={serverStudyMode ? [] : workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addLocalCsvStudy} onSaveResumable={saveResumablePreview} onSaveDirectCsv={() => { setServerStudyRefresh(value => value + 1); setHomeSection("data"); }} onClose={() => setShowLocalCsvImport(false)} />}
         {importCopyReview && <LocalCsvImportDialog key={importCopyReview.dataset.id} initialDataset={importCopyReview.dataset} importNotice={importCopyReview.notice} studies={workspace.importedDatasets} onShowExisting={showExistingLocalStudy} onAdd={addReviewedLocalStudy} onClose={closeImportCopyReview} />}
         <input
           ref={fileInputRef}
@@ -2105,6 +2131,7 @@ export function WorkspaceHome({
                   </div>
                 </section>
               )}
+              {serverStudyMode ? <ServerStudyLibrary refresh={serverStudyRefresh} /> : <>
               <div className="workspace-library-tools">
                 <label>Find a study<input type="search" aria-label="Search studies" placeholder="Study, file or question name" value={studySearch} onChange={(event) => setStudySearch(event.target.value)} /></label>
                 <label>Show<select aria-label="Study readiness" value={studyFilter} onChange={(event) => setStudyFilter(event.target.value as typeof studyFilter)}><option value="all">All studies</option><option value="ready">Ready to analyze</option><option value="incomplete">Needs respondent data</option></select></label>
@@ -2114,6 +2141,7 @@ export function WorkspaceHome({
               <div className="workspace-dataset-grid">
                 {visibleStudies.map((dataset) => {
                   const summary = buildImportedDatasetStructureSummary(dataset);
+                  const legacy = isLegacyNetlifyStudy(dataset);
                   return (
                     <article
                       className="workspace-dataset-card"
@@ -2135,12 +2163,12 @@ export function WorkspaceHome({
                       </div>
                       <div className="workspace-dataset-structures">
                         <span>
-                          {importedDatasetHasQueryableRows(dataset)
+                          {legacy ? "Re-import to analyze" : importedDatasetHasQueryableRows(dataset)
                             ? "Ready for analysis"
                             : dataset.rowCount > 0 ? "Re-import to analyze" : "Labels imported"}
                         </span>
                         <span>
-                          {dataset.remote?.provider
+                          {legacy ? "Legacy server reference" : dataset.remote?.provider
                             ? "Saved for this workspace"
                             : "Local draft"}
                         </span>
@@ -2161,7 +2189,8 @@ export function WorkspaceHome({
                           </dd>
                         </div>
                       </dl>
-                      <button data-local-study-id={dataset.id} type="button" className="workspace-study-analyze" onClick={() => analyzeStudy(dataset)} disabled={!importedDatasetHasQueryableRows(dataset)}>Analyze this study <ArrowRight size={16} /></button>
+                      {legacy && <p>{legacyNetlifyStudyRecovery}</p>}
+                      <button data-local-study-id={dataset.id} type="button" className="workspace-study-analyze" onClick={() => analyzeStudy(dataset)} disabled={legacy || !importedDatasetHasQueryableRows(dataset)}>Analyze this study <ArrowRight size={16} /></button>
                       <div className="workspace-dataset-structures">
                         <span>
                           {dataset.importMetadata?.metadataQuality ===
@@ -2179,7 +2208,7 @@ export function WorkspaceHome({
                         <span>{summary.segmentLabel}</span>
                         <span>{summary.bannerLabel}</span>
                       </div>
-                      {dataset.importStatus?.detail && (
+                      {!legacy && dataset.importStatus?.detail && (
                         <p>
                           {dataset.importStatus.detail.replace(
                             /Netlify Database/g,
@@ -2197,7 +2226,7 @@ export function WorkspaceHome({
                         ))}
                       </div>
                       <p>
-                        {dataset.notes[0] ??
+                        {legacy ? "This card shows only the details already saved in this browser." : dataset.notes[0] ??
                           "Initial variable catalog generated from imported columns."}
                       </p>
                     </article>
@@ -2214,7 +2243,7 @@ export function WorkspaceHome({
                     workspace dataset and initial field catalog.
                   </p>
                 </div>
-              )}
+              )}</>}
             </section>
           )}
         </section>

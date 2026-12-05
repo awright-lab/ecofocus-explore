@@ -1,0 +1,7 @@
+.study-library-discovery { min-width: 0; }
+.study-library-discovery-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.study-library-discovery-controls label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; }
+.study-library-discovery-controls input { min-width: 0; max-width: 100%; }
+.study-library-discovery .workspace-dataset-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.study-library-discovery .workspace-dataset-card { min-width: 0; }
+.study-library-discovery .workspace-dataset-card button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

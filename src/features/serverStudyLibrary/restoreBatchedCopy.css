@@ -1,0 +1,4 @@
+.restore-batched-copy { min-width: 0; }
+.restore-batched-copy label { display: grid; gap: .25rem; max-width: 28rem; }
+.restore-batched-copy input { min-width: 0; max-width: 100%; }
+.restore-batched-copy-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }

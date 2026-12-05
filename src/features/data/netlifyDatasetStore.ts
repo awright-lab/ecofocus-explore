@@ -1,3 +1,4 @@
+import { legacyNetlifyStudyRecovery } from "./legacyNetlifyStudy";
 import type { ImportedDatasetField, ImportedDatasetRecord } from "../../../shared/types/dashboard";
 import { assertImportedFieldPageRequest, readImportedFieldPage } from "./importedFieldPageResponse";
 
@@ -78,6 +79,7 @@ export async function listImportedDatasetFieldsFromNetlify(options: {
   if (options.search?.trim()) params.set("search", options.search.trim());
 
   const response = await fetch(`/.netlify/functions/imported-dataset-fields?${params.toString()}`);
+  if (response.status === 410) throw new Error(legacyNetlifyStudyRecovery);
   const payload = await response.json().catch(() => null) as unknown;
   if (!response.ok || !payload || isFieldListError(payload)) {
     const detail = isFieldListError(payload) && Array.isArray(payload.details) ? payload.details.filter(item => typeof item === "string").join(" ") : "";
