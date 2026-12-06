@@ -79,3 +79,13 @@ Supabase connector. SMTP configuration, outside-inbox delivery and acceptance,
 the hosted alpha journey, uninvited-user denial on that deployment, and rollback
 have **not** been verified. A local or mocked check must be reported separately
 from these live checks.
+
+On 2026-12-06, read-only inspection found the role required by the current code
+cannot log in and lacks the required Study table privileges. The dedicated site
+had no published deploy or production environment variables. The connector does
+not expose the project's Auth redirect allowlist or SMTP configuration, and no
+Supabase management credentials were available to inspect them. An authorized
+administrator must check those settings; no shared settings or grants were
+changed. A disposable mailbox and headless browser were available, but neither
+delivery nor acceptance could be tested without a configured hosted alpha and
+Auth administration access.
