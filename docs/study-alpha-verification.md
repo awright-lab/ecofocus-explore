@@ -31,6 +31,9 @@ mark delivery blocked. No message has been delivered or accepted in this run.
    public admin endpoint. Use a secret manager and a non-logging process. Never
    place the address, response, code, link, key or message in logs, terminal
    transcripts, screenshots, tickets, traces, or source control.
+   Use the returned `email_otp` with `verifyOtp` type `invite` on the matching
+   email address. This pairing was confirmed with a disposable local Supabase
+   Auth instance and signup disabled; it has not been verified on InsightCanvas.
 2. Obtain the generated user’s verified ID through the trusted admin interface.
    Configure exactly that one UUID in `EXPLORE_ALPHA_SUBJECTS` and the matching
    issuer/subject in `explore_alpha_private.approved_account`. Before activation,
