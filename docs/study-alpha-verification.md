@@ -80,8 +80,10 @@ the hosted alpha journey, uninvited-user denial on that deployment, and rollback
 have **not** been verified. A local or mocked check must be reported separately
 from these live checks.
 
-On 2026-12-06, read-only inspection found the role required by the current code
-cannot log in and lacks the required Study table privileges. The dedicated site
+On 2026-12-06, read-only inspection found the old QA role could not log in and
+lacked the required Study table privileges. A separate alpha role and restrictive
+policy are now proposed in [the unapplied migration](validation/study-alpha/README.md);
+hosted provisioning and pooler connectivity remain unverified. The dedicated site
 had no published deploy or production environment variables. The connector does
 not expose the project's Auth redirect allowlist or SMTP configuration, and no
 Supabase management credentials were available to inspect them. An authorized
