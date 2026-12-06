@@ -2,6 +2,9 @@
 -- credentials are supplied here: the empty configuration and NOLOGIN role fail closed.
 begin;
 create role explore_alpha_study_service nologin noinherit nocreatedb nocreaterole noreplication nobypassrls;
+-- Perform the visibility checks after granting the target schema's usage:
+-- otherwise PUBLIC privileges on other relations in it can be missed.
+grant usage on schema explore_study_private to explore_alpha_study_service;
 
 -- Fail rather than silently weaken an existing table or alter any existing role.
 do $$ begin
@@ -14,6 +17,7 @@ do $$ begin
      or has_table_privilege('explore_alpha_study_service','explore_study_private.owned_studies','DELETE')
      or has_table_privilege('explore_alpha_study_service','explore_study_private.owned_studies','TRUNCATE')
      or has_table_privilege('explore_alpha_study_service','explore_study_private.owned_studies','REFERENCES')
+     or has_any_column_privilege('explore_alpha_study_service','explore_study_private.owned_studies','REFERENCES')
      or has_table_privilege('explore_alpha_study_service','explore_study_private.owned_studies','TRIGGER') then
     raise exception 'PUBLIC grants give the alpha role unexpected privileges';
   end if;
@@ -27,7 +31,8 @@ do $$ begin
       and has_schema_privilege('explore_alpha_study_service',n.oid,'USAGE')
       and case when c.relkind='S' then
         has_sequence_privilege('explore_alpha_study_service',c.oid,'USAGE,SELECT,UPDATE')
-      else has_table_privilege('explore_alpha_study_service',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') end) then
+      else has_table_privilege('explore_alpha_study_service',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        or has_any_column_privilege('explore_alpha_study_service',c.oid,'SELECT,INSERT,UPDATE,REFERENCES') end) then
     raise exception 'PUBLIC grants expose unrelated relations to the alpha role';
   end if;
   if exists (select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -36,6 +41,11 @@ do $$ begin
       and p.prosecdef and has_schema_privilege('explore_alpha_study_service',n.oid,'USAGE')
       and has_function_privilege('explore_alpha_study_service',p.oid,'EXECUTE')) then
     raise exception 'PUBLIC grants expose privileged functions to the alpha role';
+  end if;
+  if exists (select 1 from pg_namespace n where n.nspname not in ('pg_catalog','information_schema')
+      and n.nspname not like 'pg\_%' escape '\'
+      and has_schema_privilege('explore_alpha_study_service',n.oid,'CREATE')) then
+    raise exception 'PUBLIC grants allow the alpha role to create schema objects';
   end if;
 end $$;
 
@@ -47,7 +57,7 @@ create table explore_alpha_private.approved_account (
   subject uuid not null
 );
 revoke all on explore_alpha_private.approved_account from public;
-grant usage on schema explore_alpha_private, explore_study_private to explore_alpha_study_service;
+grant usage on schema explore_alpha_private to explore_alpha_study_service;
 grant select on explore_alpha_private.approved_account to explore_alpha_study_service;
 grant select, insert, update on explore_study_private.owned_studies to explore_alpha_study_service;
 
