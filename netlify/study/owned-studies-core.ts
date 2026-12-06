@@ -49,12 +49,18 @@ async function identity(authorization: string | undefined, privatePreview: boole
   } catch { return null; }
 }
 
-export async function serveOwnedStudies(event: HandlerEvent, privatePreview: boolean, connectionString: string) {
+export function validAlphaSubject(setting: string | undefined, subject: string) {
+  const subjects = setting?.split(",") ?? [];
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  return subjects.length === 1 && uuid.test(subjects[0]) && subjects[0] === subject;
+}
+
+export async function serveOwnedStudies(event: HandlerEvent, privatePreview: boolean, connectionString: string, alpha = false) {
   if (!["GET", "POST", "PUT"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
   let owner;
   try { owner = await identity(event.headers.authorization ?? event.headers.Authorization, privatePreview); }
   catch { return unavailable(); }
-  if (!owner || (privatePreview && !validPreviewSubject(process.env.EXPLORE_PR25_TEST_SUBJECTS, owner.subject)))
+  if (!owner || (privatePreview && !(alpha ? validAlphaSubject(process.env.EXPLORE_ALPHA_SUBJECTS, owner.subject) : validPreviewSubject(process.env.EXPLORE_PR25_TEST_SUBJECTS, owner.subject))))
     return json(401, { error: "Sign in required." });
   const id = event.queryStringParameters?.id;
   const recovery = event.queryStringParameters?.recovery;

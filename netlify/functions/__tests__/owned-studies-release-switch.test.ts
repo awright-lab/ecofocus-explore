@@ -79,3 +79,26 @@ describe("hosted Study Library release switch", () => {
     }), true, connection);
   });
 });
+
+
+describe("dedicated invite-only alpha", () => {
+  const alpha = {site:{name:"synthetic-alpha"}, deploy:{context:"production",published:true}} as unknown as Context;
+  const target = "https://synthetic-alpha.netlify.app/.netlify/functions/owned-studies";
+  beforeEach(() => {
+    vi.stubEnv("EXPLORE_ALPHA_ENABLED", "1");
+    vi.stubEnv("EXPLORE_ALPHA_SITE_NAME", "synthetic-alpha");
+    vi.stubEnv("EXPLORE_ALPHA_ORIGIN", "https://synthetic-alpha.netlify.app");
+  });
+  it("accepts the exact dedicated published site without a team account", async () => {
+    expect((await invoke(alpha, {headers:auth}, target)).status).toBe(200);
+    expect(serve).toHaveBeenCalledWith(expect.anything(), true, connection, true);
+  });
+  it("fails closed for an incorrect origin, site, context, or disabled switch", async () => {
+    expect((await invoke(alpha, {headers:auth}, target.replace("synthetic-alpha.netlify.app", "other.netlify.app"))).status).toBe(404);
+    expect((await invoke({...alpha, site:{name:"other"}} as Context, {headers:auth}, target)).status).toBe(404);
+    expect((await invoke({...alpha, deploy:{context:"deploy-preview",published:false}} as Context, {headers:auth}, target)).status).toBe(404);
+    vi.stubEnv("EXPLORE_ALPHA_ENABLED", "0");
+    expect((await invoke(alpha, {headers:auth}, target)).status).toBe(404);
+    expect(serve).not.toHaveBeenCalled();
+  });
+});
