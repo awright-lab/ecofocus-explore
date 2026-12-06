@@ -39,6 +39,7 @@ function createAdapter(key: string, project: string) {
   });
   const dispose = adapter.dispose;
   const enhanced: SessionAdapter & { refresh(): Promise<void>; dispose(): void } = Object.assign(adapter, {
+    setPassword: async (password: string) => { const { error } = await client.auth.updateUser({ password }); if (error) throw error; },
     signInWithPassword: async (email: string, password: string) => { credentials = { email, password }; try { await adapter.signIn(); } finally { credentials = null; } },
     dispose: () => { dispose(); void client.auth.dispose(); },
   });
