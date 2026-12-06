@@ -16,19 +16,38 @@ credentials. The [Supabase SMTP documentation](https://supabase.com/docs/guides/
 states that its built-in sender only delivers to addresses belonging to the
 project team. Do not add the tester to the team or change shared mail settings.
 
-If custom SMTP is absent, or an actual outside-inbox test fails, an operator
-can use a separately controlled, trusted sender to deliver a Supabase-generated
-one-time code. An authorized backend operator generates an invite or magic-link
-code using the Auth admin `generateLink` API, sends the code privately to the
-verified intended address through the trusted sender, and the recipient enters
-it in an alpha-only code acceptance flow that calls Supabase `verifyOtp` with
-the matching email and token type. Use the existing project and the exact alpha
-redirect. Admin credentials and generated codes stay server-side and out of
-logs; codes are short-lived and single-use. Never deliver a password this way.
-This fallback requires a trusted sender and a compatible code-entry flow; it is
-not a claim that either exists or has been tested. Do not send the real invite
-until the outside-inbox acceptance and repeat sign-in path have actually passed.
-See [Supabase generateLink](https://supabase.com/docs/reference/javascript/auth-admin-generatelink)
+### Private operator delivery for a later rehearsal
+
+This procedure is not authorization to generate or send an invite in the current
+run. Before a future rehearsal, an authorized operator must verify the recipient
+is a disposable outside-team inbox and confirm that a separately approved sender
+is available. Keep shared SMTP settings unchanged; if no approved sender exists,
+mark delivery blocked. No message has been delivered or accepted in this run.
+
+1. In a trusted private operator environment, use Supabase Auth admin
+   `generateLink` with type `invite`, the disposable recipient, and the exact
+   `https://ecofocus-study-alpha.netlify.app/` redirect. This is an admin action
+   that creates or manages an Auth user; never expose its admin key or create a
+   public admin endpoint. Use a secret manager and a non-logging process. Never
+   place the address, response, code, link, key or message in logs, terminal
+   transcripts, screenshots, tickets, traces, or source control.
+2. Obtain the generated user’s verified ID through the trusted admin interface.
+   Configure exactly that one UUID in `EXPLORE_ALPHA_SUBJECTS` and the matching
+   issuer/subject in `explore_alpha_private.approved_account`. Before activation,
+   independently verify both values match the intended account, role scope, and
+   exact redirect. Do not use the old QA policy or broader role. Provision the
+   dedicated role and TLS pooler secret only through approved admin channels.
+3. Deliver only the one-time code, privately, to the verified intended inbox
+   using the approved sender. Give the recipient the exact alpha URL separately.
+   Never send a password. The recipient enters the matching address and code on
+   the alpha's code-acceptance screen, sets a password while signed in, then
+   signs out and signs back in. Codes expire and must not be reused; do not
+   print or store them. Delivery and acceptance pass only after observing both
+   on the outside inbox and the hosted application.
+
+The sender, admin access, role activation, deployed build, outside-inbox delivery
+and hosted acceptance are not verified. See
+[Supabase generateLink](https://supabase.com/docs/reference/javascript/auth-admin-generatelink)
 and [verifyOtp](https://supabase.com/docs/reference/javascript/auth-verifyotp).
 
 ## Acceptance checks
@@ -61,7 +80,10 @@ local inbox, successful request, or provider log is not proof of delivery.
 1. Set `EXPLORE_ALPHA_ENABLED` to `0` on the dedicated alpha site and deploy the
    changed configuration. Verify that requests using an existing authenticated
    session now fail closed. Remove the UUID from `EXPLORE_ALPHA_SUBJECTS` as
-   well; do not alter the public site or preview restrictions.
+   well, and clear the approved singleton in `explore_alpha_private.approved_account`;
+   do not alter the public site or preview restrictions. Disabling the role
+   requires stopping its existing database sessions as described in the database
+   rollback runbook.
 2. In InsightCanvas Auth, identify the disposable test user by its verified
    subject ID and revoke its sessions/sign it out and disable or delete that
    user. Never delete an existing unrelated account. Retain or remove synthetic
@@ -81,13 +103,11 @@ have **not** been verified. A local or mocked check must be reported separately
 from these live checks.
 
 On 2026-12-06, read-only inspection found the old QA role could not log in and
-lacked the required Study table privileges. A separate alpha role and restrictive
-policy are now proposed in [the unapplied migration](validation/study-alpha/README.md);
-hosted provisioning and pooler connectivity remain unverified. The dedicated site
-had no published deploy or production environment variables. The connector does
-not expose the project's Auth redirect allowlist or SMTP configuration, and no
-Supabase management credentials were available to inspect them. An authorized
-administrator must check those settings; no shared settings or grants were
+lacked the required Study table privileges. The user now reports that the separate disabled alpha role migration is applied,
+the exact redirect is saved, signups are closed, and nine dedicated-site settings
+are staged with alpha off. Those statements were not independently verified in
+this run; do not rerun the migration. Hosted provisioning, pooler connectivity,
+and SMTP configuration remain unverified. No shared settings or grants were
 changed. A disposable mailbox and headless browser were available, but neither
 delivery nor acceptance could be tested without a configured hosted alpha and
 Auth administration access.
