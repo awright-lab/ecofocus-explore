@@ -19,6 +19,7 @@ const maxBody = 192 * 1024, maxFile = 64 * 1024;
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
 let keyUrl = "";
 let previewPool: pg.Pool | undefined;
+let alphaPool: pg.Pool | undefined;
 let fixturePool: pg.Pool | undefined;
 
 function studyProvider(privatePreview: boolean) {
@@ -69,10 +70,10 @@ export async function serveOwnedStudies(event: HandlerEvent, privatePreview: boo
   try {
     const supabase = studyProvider(privatePreview) === "insightcanvas-supabase";
     const previewConfig = () => privatePreviewPoolConfig(connectionString, owner.issuer,
-      process.env.EXPLORE_PR25_POOLER_HOST ?? "", "explore_pr25_study_service");
+      process.env.EXPLORE_PR25_POOLER_HOST ?? "", alpha ? "explore_alpha_study_service" : "explore_pr25_study_service");
     const table = supabase ? "explore_study_private.owned_studies" : "owned_studies";
     const pool = privatePreview
-      ? (previewPool ??= new pg.Pool(previewConfig()))
+      ? (alpha ? (alphaPool ??= new pg.Pool(previewConfig())) : (previewPool ??= new pg.Pool(previewConfig())))
       : (fixturePool ??= new pg.Pool({ connectionString, max: 2 }));
     const localResumableEnabled = (() => {
       try { const url = new URL(connectionString || ""); return !privatePreview && process.env.EXPLORE_RESUMABLE_LOCAL === "1" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname); }
