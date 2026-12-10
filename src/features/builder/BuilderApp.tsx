@@ -18,6 +18,7 @@ import { buildAnalyticalTemplateFromTile } from "./components/libraryReuseModel"
 import { useDocumentCommandState } from "./hooks/useDocumentCommandState";
 import { editorModalOwnsKeyboard, editorControlsOwnCanvasKeys } from "./editorModalGuard";
 import { PublishedCanvas } from "./components/PublishedCanvas";
+import { SnapshotPageNavigation } from "./components/SnapshotPageNavigation";
 import {
   Database,
   FileText,
@@ -1684,23 +1685,8 @@ export default function BuilderApp() {
         </header>
 
         <section className="published-body">
-          <nav className="published-page-nav" aria-label="Published pages">
-            {sortedPages.map((page) => (
-              <button
-                type="button"
-                key={page.id}
-                className={
-                  page.id === activePage.id
-                    ? "published-page-tab active"
-                    : "published-page-tab"
-                }
-                onClick={() => setActivePageId(page.id)}
-              >
-                <span>{page.order}</span>
-                {page.title}
-              </button>
-            ))}
-          </nav>
+          <SnapshotPageNavigation key={publishedSnapshot?.id ?? dashboard.id} pages={sortedPages}
+            activePageId={activePage.id} onSelectPage={setActivePageId} />
 
           <div className="published-stage-wrap">
             <div className="published-page-header">
