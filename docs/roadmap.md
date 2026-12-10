@@ -281,6 +281,25 @@ The main current constraints are:
 - export behavior is still partial
 - composition UX is improving but not yet Canva-class
 
+## Alpha Readiness (December 10, 2026)
+
+**Status: working prototype; not ready for a real invite.** This is a release checkpoint, not a change to the long-term product phases below.
+
+| Status | Evidence |
+| --- | --- |
+| **Merged to `main`** | [PR #18](https://github.com/awright-lab/ecofocus-explore/pull/18) shipped responsive header and export controls. [PR #25](https://github.com/awright-lab/ecofocus-explore/pull/25) merged the Study Library CSV/frequency foundation. The public release defaults to browser-local study storage; account-backed Studies and the preview report route remain off there. |
+| **Proven in private testing only** | Two synthetic accounts separately imported small CSVs, saved a frequency report, signed back in, reopened, and exported fixture-matched results without cross-account visibility. An earlier separate 10 MiB run verified pause/resume and paged reopen, **not** whole-study reporting. See the [hosted acceptance record](validation/alpha-study-report/HOSTED-ACCEPTANCE.md). |
+| **Dedicated alpha deployed, access off** | The [separate Netlify alpha site](https://ecofocus-study-alpha.netlify.app/) has a deployed shell with the invite-code screen. [PR #26](https://github.com/awright-lab/ecofocus-explore/pull/26) is still draft. The invite-code and password flow passed locally, not against hosted Auth. At the last verified configuration, public signup was closed, the exact alpha redirect was set, and the dedicated InsightCanvas database role was disabled with an empty allowlist. Recheck the live state before any change; do not rerun the disabled-role migration. |
+
+### Next milestone: one hosted synthetic rehearsal
+
+1. **Start from the existing alpha branch and evidence.** Check the current PR head, exact dedicated-site deployment, and PR #26 runbook. Reuse the existing InsightCanvas project and dedicated Netlify site. Do not turn on account-backed Studies on public Explore, create a second database, or make shared mail changes for the rehearsal.
+2. **Prepare narrowly scoped access.** Confirm the exact redirect, closed signup, dedicated role/pooler and allowlist. With authorized operator access, use one approved synthetic account and the existing invite-code path. A real outside-inbox invitation is a separate gate; do not assume the default mail sender can deliver it. Keep credentials, invite codes, and recipient addresses out of Git and logs.
+3. **Prove the actual browser workflow on the exact hosted build.** Accept a synthetic code, set a password, sign in, import a small synthetic CSV, build a table and chart, save, sign out, and reopen in a fresh session. Verify source-matched export and confirm that an unapproved account stays denied. If any stage is unsupported by this build, record it as unverified rather than substituting local or prior-preview results.
+4. **Prove rollback and record the outcome.** Disable alpha access, revoke temporary test access, and confirm sign-in no longer grants study access while preserving study rows. Record the commit, deploy ID, and pass/fail evidence for each step. Keep the first real invite on hold until the hosted rehearsal and the chosen invite delivery or handoff path are verified.
+
+**After that:** agree the first real tester and supported scope. Large hosted report totals, live Snowflake parity, broader cloud sharing/publishing, design, and AI workflows are not gates for this first small-CSV alpha.
+
 ## Roadmap Structure
 
 Delivery should happen in structured phases that preserve architecture while steadily increasing product parity.
