@@ -28,3 +28,18 @@ live re-querying, or viewer-saved views in this milestone.
 
 No shared settings, database migration, or publication is needed for the local
 page navigation change.
+
+## Offline read-only rehearsal
+
+The first package only supports an explicitly selected unweighted summary
+frequency table from the built-in sample. Its title, page names, and table names
+come from review input, not the draft. Values and category labels must match
+the built-in fixture; a claimed source name alone is not enough. The package
+contains those display labels and percentage cells, never imported rows,
+analysis settings, statistical metadata, source IDs, or unselected pages.
+The isolated view consumes that package, not a report draft. It does not write
+storage, share a link, or check hosted viewer access.
+
+This is a deliberately narrow offline proof, not a general-purpose privacy
+policy. A real-data release still requires disclosure review, server-side
+ownership and grant checks, and an actual revoke/reopen rehearsal.
