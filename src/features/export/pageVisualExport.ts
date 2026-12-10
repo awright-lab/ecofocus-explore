@@ -1,3 +1,4 @@
+import { measurePdfNarrative, type PdfNarrativeLine, type PdfTextRun } from "./pdfNarrativeText";
 import { textLineAdvance } from "./textLineSpacing";
 import { canvasHeight, canvasWidth } from "../builder/builderConstants";
 import { narrativeDisplayText } from "../narratives/narrativeEvidence";
@@ -12,6 +13,7 @@ export interface PageVisualImage {
   pageId: string;
   title: string;
   dataUrl: string;
+  textRuns?: PdfTextRun[];
 }
 
 export interface PageVisualRenderOptions {
@@ -21,6 +23,7 @@ export interface PageVisualRenderOptions {
   includeTile?: (tile: DashboardTile) => boolean;
   includeTileBody?: (tile: DashboardTile) => boolean;
   rasterizeSvg?: SvgRasterizer;
+  includeSearchableNarrative?: boolean;
 }
 
 /** Injected PowerPoint rasterizers must return PNG data URLs to preserve layer alpha. */
@@ -61,7 +64,7 @@ function textLines(
     .join("");
 }
 
-function elementSvg(element: DashboardCanvasElement) {
+function elementSvg(element: DashboardCanvasElement, onText?: (lines: PdfNarrativeLine[]) => void) {
   const { x, y, width, height } = element.layout;
   if (element.type === "text") {
     const linked=element.evidence!==undefined,size=element.style.fontSize,padding=element.style.padding;
@@ -83,7 +86,7 @@ function elementSvg(element: DashboardCanvasElement) {
       capacity,
     );
     if (lines.length * lineBox + padding * 2 > height+tolerance) throw new Error("Canvas text height cannot fit completely. Enlarge the text object before export.");
-    const anchor =
+    const anchor: PdfNarrativeLine["anchor"] =
       element.style.textAlign === "center"
         ? "middle"
         : element.style.textAlign === "right"
@@ -103,7 +106,11 @@ function elementSvg(element: DashboardCanvasElement) {
       element.style.borderStyle === "none" || element.style.borderWidth <= 0
         ? ""
         : `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${element.style.borderRadius}" fill="none" stroke="${escapeXml(element.style.borderColor)}" stroke-width="${element.style.borderWidth}"/>`;
-    const rendered=lines.map((line,index)=>textLines([line],textX,y+padding+size+index*advance,size,element.style.textColor,Number(element.style.fontWeight)||700,anchor,element.style.fontFamily)).join("");
+    const renderedLines = lines.map((text, index) => ({ text, x: textX, baseline: y + padding + size + index * advance,
+      fontSize: size, fontWeight: Number(element.style.fontWeight) || 700, anchor, fontFamily: element.style.fontFamily }));
+    onText?.(renderedLines);
+    const rendered = renderedLines.map(line => textLines([line.text], line.x, line.baseline, line.fontSize, element.style.textColor,
+      line.fontWeight, line.anchor, line.fontFamily)).join("");
     return `${background}${border}${rendered}`;
   }
   if (element.type === "circle") {
@@ -162,6 +169,7 @@ function pageVisualSvg(
   page: DashboardPage,
   options: PageVisualRenderOptions = {},
   onFailure?: (failure: PageVisualFailure) => void,
+  onText?: (element: DashboardCanvasElement, lines: PdfNarrativeLine[]) => void,
 ) {
   function render<T>(object: DashboardCanvasElement | DashboardTile | undefined, draw: () => T): T | null {
     try { return draw(); }
@@ -179,7 +187,7 @@ function pageVisualSvg(
           !element.hidden &&
           (options.includeElement ? options.includeElement(element) : true),
       )
-      .map((element) => render(element,()=>({z:element.layout.zIndex,svg:elementSvg(element)}))),
+      .map((element) => render(element, () => ({ z: element.layout.zIndex, svg: elementSvg(element, onText && (lines => onText(element, lines))) }))),
     ...page.tiles
       .filter(
         (tile) =>
@@ -212,7 +220,8 @@ export async function renderPageVisualImages(
   const sortedPages = [...pages].sort((a, b) => a.order - b.order);
   const images = await Promise.all(
     sortedPages.map(async (page) => {
-      const svg = buildPageVisualSvg(page, options);
+      const narrative: { element: DashboardCanvasElement; lines: PdfNarrativeLine[] }[] = [];
+      const svg = pageVisualSvg(page, options, undefined, options.includeSearchableNarrative ? (element, lines) => narrative.push({ element, lines }) : undefined);
       if (options.rasterizeSvg) return { pageId: page.id, title: page.title, dataUrl: await options.rasterizeSvg(svg, canvasWidth * 2, canvasHeight * 2) };
       const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
       const url = URL.createObjectURL(svgBlob);
@@ -235,9 +244,31 @@ export async function renderPageVisualImages(
           context.fillRect(0, 0, canvas.width, canvas.height);
         }
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const textRuns = narrative
+          .sort((a, b) => a.element.layout.y - b.element.layout.y || a.element.layout.x - b.element.layout.x)
+          .flatMap(({ element, lines }) => {
+            // Only add independently visible, solid-color narrative text. Skip
+            // overlapping objects and plain text that exceeds its authored box.
+            if (!(element.style.opacity > 0) || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(element.style.textColor)) return [];
+            const box = element.layout;
+            const solidColor = (value: string) => {
+              const h = value.toLowerCase();
+              return /^#[0-9a-f]{3}$/.test(h) ? "#" + [...h.slice(1)].map(c => c + c).join("") : /^#[0-9a-f]{6}$/.test(h) ? h : null;
+            };
+            if (element.style.fill === "transparent") {
+              if (page.backgroundMode !== "solid" || !solidColor(page.background)
+                || solidColor(element.style.textColor) === solidColor(page.background)) return [];
+            } else if (element.style.opacity !== 100 || !solidColor(element.style.fill)
+              || solidColor(element.style.textColor) === solidColor(element.style.fill)) return [];
+            const paintedObjects = [...page.elements, ...page.tiles].filter(other => !other.hidden && other !== element);
+            if (paintedObjects.some(({ layout: b }) => (b.x < box.x + box.width && box.x < b.x + b.width
+              && b.y < box.y + box.height && box.y < b.y + b.height))) return [];
+            return measurePdfNarrative(lines, box, context);
+          });
         return {
           pageId: page.id,
           title: page.title,
+          ...(textRuns.length ? { textRuns } : {}),
           dataUrl: options.transparent ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.92),
         };
       } finally {
