@@ -1,0 +1,7 @@
+.snapshot-page-search { width: 100%; min-width: 0; margin-bottom: 4px; }
+.snapshot-page-search label { display: block; margin: 0 0 6px; color: #344133; font-size: 12px; font-weight: 700; }
+.snapshot-page-search__controls { display: flex; align-items: stretch; gap: 4px; }
+.snapshot-page-search input { min-width: 0; width: 100%; padding: 8px; border: 1px solid #b7c4a8; border-radius: 5px; background: #fff; color: #24372e; font: inherit; }
+.snapshot-page-search button { padding: 4px 8px; border: 1px solid #b7c4a8; border-radius: 5px; background: #fff; color: #24372e; }
+.snapshot-page-search :focus-visible { outline: 2px solid #3f6b38; outline-offset: 2px; }
+.snapshot-page-search p { margin: 5px 0 0; color: #445442; font-size: 12px; }
