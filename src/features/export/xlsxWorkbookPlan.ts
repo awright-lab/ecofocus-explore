@@ -1,3 +1,4 @@
+import { buildStatisticalExport, statisticalContextRows, statisticalRecordCells, statisticalRecordHeaders } from "./statisticalExport";
 import type {DashboardDraft,DashboardPage} from "../../../shared/types/dashboard";
 import {analyticalBase,analyticalCell} from "../../../shared/analytics/resultCells";
 import {heatmapMetricIssue} from "../analytics/heatmapModel";
@@ -54,8 +55,10 @@ export function buildXlsxWorkbookPlan(dashboard: DashboardDraft, pages: Dashboar
           throw new Error(`Cannot export "${tile.title || tile.name}": a cell base is missing or invalid. Refresh the analysis or use JSON to preserve it.`);
         }
       }
+      const resultSheet = safeSheetName(`${page.order}-${tile.title || tile.name}`, `Tile ${sheets.length}`, usedSheetNames);
+      const stats = buildStatisticalExport(tile);
       sheets.push({
-        name: safeSheetName(`${page.order}-${tile.title || tile.name}`, `Tile ${sheets.length}`, usedSheetNames),
+        name: resultSheet,
         rows: [
           ["Page", page.title],
           ["Tile", tile.title || tile.name],
@@ -74,6 +77,21 @@ export function buildXlsxWorkbookPlan(dashboard: DashboardDraft, pages: Dashboar
           ])
         ]
       });
+      if (stats.records.length || stats.context.execution?.status === "executed" || stats.context.execution?.status === "deferred") {
+        sheets.push({
+          name: safeSheetName(`${page.order}-Stats-${tile.title || tile.name}`, "Statistics", usedSheetNames),
+          rows: [
+            ["Results sheet", resultSheet],
+            ["Method", stats.context.method],
+            ["Execution status", stats.context.execution?.status ?? "not_executed"],
+            ["Markers in visual", stats.context.markersVisible ? "Visible" : "Hidden"],
+            ["Interpretation", stats.context.note],
+            ...statisticalContextRows(stats.context),
+            statisticalRecordHeaders,
+            ...stats.records.map(statisticalRecordCells)
+          ]
+        });
+      }
     });
   });
 
