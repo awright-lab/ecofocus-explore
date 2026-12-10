@@ -1,4 +1,5 @@
 import "../../export/exportJob.css";
+import { canExportObjectSvg, downloadObjectSvg } from "../../export/objectSvgExport";
 import { downloadObjectCsv } from "../../export/objectCsvExport";
 import type { ExportJobView } from "../../export/useExportJob";
 import type { ExportIssueTarget } from "../../export/exportIssueTarget";
@@ -271,7 +272,7 @@ export const BuilderHeader = memo(function BuilderHeader({
   const [exporting, setExporting] = useState<CoreExportTarget | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [preflightOpen, setPreflightOpen] = useState(false);
-  const [chartCsvError, setChartCsvError] = useState<string | null>(null);
+  const [chartExportError, setChartExportError] = useState<string | null>(null);
   const exportLock = useRef(false);
   const activeOutcomeMode = useMemo(
     () => outcomeModeView(activeProductMode),
@@ -298,8 +299,24 @@ export const BuilderHeader = memo(function BuilderHeader({
 
   const sharedExporting = exportJob?.phase === "running" || exportJob?.phase === "canceling";
   const exportBusy = exportJob === undefined ? Boolean(exporting) : sharedExporting;
-  const canExportChartCsv = activeProductMode === "story" && !!selectedTileId &&
-    dashboard.pages.find(page => page.id === activePageId)?.tiles.some(tile => tile.id === selectedTileId && !tile.hidden);
+  const selectedChart = activeProductMode === "story"
+    ? dashboard.pages.find(page => page.id === activePageId)?.tiles.find(tile => tile.id === selectedTileId && !tile.hidden)
+    : undefined;
+  const canExportChartCsv = !!selectedChart;
+  const canExportChartSvg = canExportObjectSvg(selectedChart);
+  function exportSelectedChart(format: "csv" | "svg", event: React.MouseEvent<HTMLButtonElement>) {
+    if (!activePageId || !selectedTileId) return;
+    setChartExportError(null);
+    try {
+      const download = format === "csv" ? downloadObjectCsv : downloadObjectSvg;
+      download(dashboard, activePageId, selectedTileId);
+      const menu = event.currentTarget.closest("details");
+      menu?.removeAttribute("open");
+      menu?.querySelector("summary")?.focus();
+    } catch (error) {
+      setChartExportError(error instanceof Error ? error.message : "Could not export this chart.");
+    }
+  }
   return (
     <header className="builder-header" data-canvas-keyboard-scope="controls" onKeyDown={(event) => {
       if (event.key !== "Escape") return;
@@ -466,19 +483,9 @@ export const BuilderHeader = memo(function BuilderHeader({
           </summary>
           <div>
             <button type="button" disabled={exportBusy} data-export-review-trigger="" onClick={() => setPreflightOpen(true)}>Review before exporting</button>
-            {canExportChartCsv && <button type="button" disabled={exportBusy} onClick={(event) => {
-              if (!activePageId || !selectedTileId) return;
-              setChartCsvError(null);
-              try {
-                downloadObjectCsv(dashboard, activePageId, selectedTileId);
-                const menu = event.currentTarget.closest("details");
-                menu?.removeAttribute("open");
-                menu?.querySelector("summary")?.focus();
-              } catch (error) {
-                setChartCsvError(error instanceof Error ? error.message : "Could not export this chart.");
-              }
-            }}>Selected chart or table (CSV)</button>}
-            {chartCsvError && canExportChartCsv && <div role="alert" className="export-error">Export failed: {chartCsvError}</div>}
+            {canExportChartCsv && <button type="button" disabled={exportBusy} onClick={event => exportSelectedChart("csv", event)}>Selected chart or table (CSV)</button>}
+            {canExportChartSvg && <button type="button" disabled={exportBusy} onClick={event => exportSelectedChart("svg", event)}>Selected chart (SVG)</button>}
+            {chartExportError && canExportChartCsv && <div role="alert" className="export-error">Export failed: {chartExportError}</div>}
             <button
               type="button"
               disabled={exportBusy}
