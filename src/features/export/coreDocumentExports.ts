@@ -1,3 +1,4 @@
+import { pdfHexString, pdfXmpMetadata } from "./pdfMetadata";
 import { checkExport, exportProgress, type ExportControl } from "./exportControl";
 import { planPptxLayers } from "./pptxLayerPlan";
 import { canvasHeight, canvasWidth } from "../builder/builderConstants";
@@ -146,11 +147,12 @@ export async function buildPptxBlob(pages: DashboardPage[], rasterizeSvg?: SvgRa
 }
 
 function pdfObjectIds(pageIndex: number) {
-  const base = 3 + pageIndex * 3;
+  const base = 5 + pageIndex * 4;
   return {
     image: base,
     content: base + 1,
-    page: base + 2
+    page: base + 2,
+    bookmark: base + 3,
   };
 }
 
@@ -169,7 +171,7 @@ function concatBytes(chunks: Uint8Array[]) {
   return output;
 }
 
-export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRasterizer, control?: ExportControl) {
+export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRasterizer, control?: ExportControl, documentTitle = "InsightCanvas report") {
   exportProgress(control, { stage: "preparing" });
   assertExportResultsCurrent(pages);
   visiblePages(pages).forEach(page => buildPageVisualSvg(page));
@@ -202,12 +204,26 @@ export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRas
 
   push("%PDF-1.4\n");
   objectStart(1);
-  push("<< /Type /Catalog /Pages 2 0 R >>");
+  const title = documentTitle.trim() || "InsightCanvas report";
+  const infoId = 3;
+  const metadataId = 4;
+  const outlinesId = pageImages.length ? pdfObjectIds(pageImages.length - 1).bookmark + 1 : undefined;
+  push(`<< /Type /Catalog /Pages 2 0 R /Metadata ${metadataId} 0 R /ViewerPreferences << /DisplayDocTitle true >>${outlinesId ? ` /Outlines ${outlinesId} 0 R` : ""} >>`);
   objectEnd();
 
   const pageIds = pageImages.map((_, index) => pdfObjectIds(index).page);
   objectStart(2);
   push(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`);
+  objectEnd();
+
+  objectStart(infoId);
+  push(`<< /Title <${pdfHexString(title)}> /Creator (InsightCanvas) >>`);
+  objectEnd();
+  const metadata = textEncoder.encode(pdfXmpMetadata(title));
+  objectStart(metadataId);
+  push(`<< /Type /Metadata /Subtype /XML /Length ${metadata.byteLength} >>\nstream\n`);
+  push(metadata);
+  push("\nendstream");
   objectEnd();
 
   pageImages.forEach((image, index) => {
@@ -227,15 +243,27 @@ export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRas
     objectStart(ids.page);
     push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfPageWidth} ${pdfPageHeight}] /Resources << /XObject << /Im${index + 1} ${ids.image} 0 R >> >> /Contents ${ids.content} 0 R >>`);
     objectEnd();
+
+    objectStart(ids.bookmark);
+    const name = image.title.trim() || `Page ${index + 1}`;
+    const prev = index > 0 ? ` /Prev ${pdfObjectIds(index - 1).bookmark} 0 R` : "";
+    const next = index + 1 < pageImages.length ? ` /Next ${pdfObjectIds(index + 1).bookmark} 0 R` : "";
+    push(`<< /Title <${pdfHexString(name)}> /Parent ${outlinesId} 0 R /Dest [${ids.page} 0 R /Fit]${prev}${next} >>`);
+    objectEnd();
   });
 
-  const maxObjectId = pageImages.length ? Math.max(...pageImages.map((_, index) => pdfObjectIds(index).page)) : 2;
+  if (outlinesId) {
+    objectStart(outlinesId);
+    push(`<< /Type /Outlines /Count ${pageImages.length} /First ${pdfObjectIds(0).bookmark} 0 R /Last ${pdfObjectIds(pageImages.length - 1).bookmark} 0 R >>`);
+    objectEnd();
+  }
+  const maxObjectId = outlinesId ?? metadataId;
   const xrefOffset = byteOffset;
   push(`xref\n0 ${maxObjectId + 1}\n0000000000 65535 f \n`);
   for (let id = 1; id <= maxObjectId; id += 1) {
     push(`${String(offsets[id] ?? 0).padStart(10, "0")} 00000 n \n`);
   }
-  push(`trailer\n<< /Size ${maxObjectId + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+  push(`trailer\n<< /Size ${maxObjectId + 1} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
   const pdfBytes = concatBytes(chunks);
   return new Blob([pdfBytes.buffer], { type: "application/pdf" });
 }
@@ -303,7 +331,7 @@ export async function exportCoreDocument(dashboard: DashboardDraft, pages: Dashb
   }
   if (target === "pdf") {
     warnings.push("PDF uses reconstructed page images with complete supported analytical content. Review fonts, effects and layout; it is not a pixel-identical canvas capture.");
-    const blob = await buildPdfBlob(pages, undefined, control);
+    const blob = await buildPdfBlob(pages, undefined, control, dashboard.title);
     exportProgress(control, { stage: "download" });
     downloadBlob(blob, `${baseName}-${dashboard.status}.pdf`);
     return { target, fileName: `${baseName}-${dashboard.status}.pdf`, warnings };
