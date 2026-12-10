@@ -1,3 +1,4 @@
+import { createPdfNarrativeFonts } from "./pdfNarrativeFonts";
 import { pdfHexString, pdfXmpMetadata } from "./pdfMetadata";
 import { checkExport, exportProgress, type ExportControl } from "./exportControl";
 import { planPptxLayers } from "./pptxLayerPlan";
@@ -176,10 +177,10 @@ export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRas
   assertExportResultsCurrent(pages);
   visiblePages(pages).forEach(page => buildPageVisualSvg(page));
   const orderedPages = visiblePages(pages);
-  const pageImages = control ? [] : await renderPageVisualImages(orderedPages, { rasterizeSvg });
+  const pageImages = control ? [] : await renderPageVisualImages(orderedPages, { rasterizeSvg, includeSearchableNarrative: true });
   if (control) for (const [index, page] of orderedPages.entries()) {
     exportProgress(control, { stage: "rendering", completed: index, total: orderedPages.length });
-    pageImages.push((await renderPageVisualImages([page], { rasterizeSvg }))[0]);
+    pageImages.push((await renderPageVisualImages([page], { rasterizeSvg, includeSearchableNarrative: true }))[0]);
     checkExport(control);
   }
   exportProgress(control, { stage: "rendering", completed: orderedPages.length, total: orderedPages.length });
@@ -208,6 +209,8 @@ export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRas
   const infoId = 3;
   const metadataId = 4;
   const outlinesId = pageImages.length ? pdfObjectIds(pageImages.length - 1).bookmark + 1 : undefined;
+  let maxObjectId = outlinesId ?? metadataId;
+  const fonts = createPdfNarrativeFonts(() => ++maxObjectId);
   push(`<< /Type /Catalog /Pages 2 0 R /Metadata ${metadataId} 0 R /ViewerPreferences << /DisplayDocTitle true >>${outlinesId ? ` /Outlines ${outlinesId} 0 R` : ""} >>`);
   objectEnd();
 
@@ -235,13 +238,14 @@ export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRas
     push("\nendstream");
     objectEnd();
 
-    const stream = `q\n${pdfPageWidth} 0 0 ${pdfPageHeight} 0 0 cm\n/Im${index + 1} Do\nQ`;
+    const overlay = fonts.overlay(image.textRuns ?? [], pdfPageWidth / canvasWidth, pdfPageHeight / canvasHeight, pdfPageHeight);
+    const stream = `q\n${pdfPageWidth} 0 0 ${pdfPageHeight} 0 0 cm\n/Im${index + 1} Do\nQ${overlay.operators}`;
     objectStart(ids.content);
     push(`<< /Length ${textEncoder.encode(stream).byteLength} >>\nstream\n${stream}\nendstream`);
     objectEnd();
 
     objectStart(ids.page);
-    push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfPageWidth} ${pdfPageHeight}] /Resources << /XObject << /Im${index + 1} ${ids.image} 0 R >> >> /Contents ${ids.content} 0 R >>`);
+    push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfPageWidth} ${pdfPageHeight}] /Resources << /XObject << /Im${index + 1} ${ids.image} 0 R >>${overlay.resources} >> /Contents ${ids.content} 0 R >>`);
     objectEnd();
 
     objectStart(ids.bookmark);
@@ -257,7 +261,16 @@ export async function buildPdfBlob(pages: DashboardPage[], rasterizeSvg?: SvgRas
     push(`<< /Type /Outlines /Count ${pageImages.length} /First ${pdfObjectIds(0).bookmark} 0 R /Last ${pdfObjectIds(pageImages.length - 1).bookmark} 0 R >>`);
     objectEnd();
   }
-  const maxObjectId = outlinesId ?? metadataId;
+  fonts.writeObjects(
+    (id, value) => { objectStart(id); push(value); objectEnd(); },
+    (id, bytes) => {
+      objectStart(id);
+      push(`<< /Length ${bytes.length} >>\nstream\n`);
+      push(bytes);
+      push("\nendstream");
+      objectEnd();
+    },
+  );
   const xrefOffset = byteOffset;
   push(`xref\n0 ${maxObjectId + 1}\n0000000000 65535 f \n`);
   for (let id = 1; id <= maxObjectId; id += 1) {
@@ -330,7 +343,7 @@ export async function exportCoreDocument(dashboard: DashboardDraft, pages: Dashb
     return { target, fileName: `${baseName}-${dashboard.status}.pptx`, warnings };
   }
   if (target === "pdf") {
-    warnings.push("PDF uses reconstructed page images with complete supported analytical content. Review fonts, effects and layout; it is not a pixel-identical canvas capture.");
+    warnings.push("PDF uses reconstructed page images. Supported standalone text boxes are searchable; chart and table artwork remains image-based. Review fonts, effects and layout.");
     const blob = await buildPdfBlob(pages, undefined, control, dashboard.title);
     exportProgress(control, { stage: "download" });
     downloadBlob(blob, `${baseName}-${dashboard.status}.pdf`);
