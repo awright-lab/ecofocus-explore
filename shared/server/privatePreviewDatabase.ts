@@ -27,7 +27,7 @@ o/bKiIz+Fq8=
 -----END CERTIFICATE-----`;
 const supabaseRootFingerprint = "80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA";
 
-type PreviewRole = "explore_pr25_study_service" | "explore_frequency_report_service";
+type PreviewRole = "explore_pr25_study_service" | "explore_frequency_report_service" | "explore_alpha_study_service";
 
 export function privatePreviewPoolConfig(
   connection: string,

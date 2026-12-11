@@ -28,12 +28,20 @@ async function boundedBody(request: Request) {
 }
 
 export default async function ownedStudies(request: Request, context: Context & { user?: { id?: string } }): Promise<Response> {
-  // Check trusted Netlify metadata before reading request content, JWKS, or DB.
-  if (process.env.EXPLORE_OWNED_STUDIES_ENABLED !== "1" ||
-      context.site?.name !== "ecofocus-explore" || context.deploy?.context !== "deploy-preview" ||
-      context.deploy.published !== false || !context.user?.id) return error(404, "Not found.");
-
+  // Dedicated alpha is separately opted in, on one exact published site/origin.
+  // Existing preview access continues to require Netlify team authentication.
   const url = new URL(request.url);
+  const preview = process.env.EXPLORE_OWNED_STUDIES_ENABLED === "1" &&
+      context.site?.name === "ecofocus-explore" && context.deploy?.context === "deploy-preview" &&
+      context.deploy.published === false && !!context.user?.id;
+  const alphaSite = process.env.EXPLORE_ALPHA_SITE_NAME;
+  const alphaOrigin = process.env.EXPLORE_ALPHA_ORIGIN;
+  let validAlphaOrigin = false;
+  try { const configured = new URL(alphaOrigin || ""); validAlphaOrigin = configured.protocol === "https:" && configured.origin === alphaOrigin && url.origin === alphaOrigin; } catch { /* fail closed */ }
+  const alpha = process.env.EXPLORE_ALPHA_ENABLED === "1" && !!alphaSite && alphaSite !== "ecofocus-explore" &&
+      context.site?.name === alphaSite && context.deploy?.context === "production" &&
+      context.deploy.published === true && validAlphaOrigin;
+  if (!preview && !alpha) return error(404, "Not found.");
   if (url.protocol !== "https:" || url.pathname !== path) return error(404, "Not found.");
   if (!["GET", "POST", "PUT"].includes(request.method)) return error(405, "Method not allowed.");
   const auth = request.headers.get("authorization");
@@ -52,6 +60,6 @@ export default async function ownedStudies(request: Request, context: Context & 
     httpMethod: request.method, headers: Object.fromEntries(request.headers),
     queryStringParameters: Object.fromEntries(url.searchParams), body, isBase64Encoded: false,
   } as HandlerEvent;
-  const result = await serveOwnedStudies(event, true, connection);
+  const result = alpha ? await serveOwnedStudies(event, true, connection, true) : await serveOwnedStudies(event, true, connection);
   return new Response(result.body, { status: result.statusCode, headers: result.headers });
 }

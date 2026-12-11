@@ -34,6 +34,14 @@ describe("private preview database boundary", () => {
     }
   });
 
+  it("pins the alpha pool to the dedicated alpha role", () => {
+    const alphaRole = "explore_alpha_study_service" as const;
+    const alphaUri = previewUri.replace(role, alphaRole);
+    expect(() => privatePreviewPoolConfig(alphaUri, issuer, host, alphaRole)).not.toThrow();
+    expect(() => privatePreviewPoolConfig(previewUri, issuer, host, alphaRole)).toThrow();
+    expect(() => privatePreviewPoolConfig(alphaUri, issuer, host, role)).toThrow();
+  });
+
   it("rejects missing, malformed, duplicate and out-of-scope synthetic users", () => {
     expect(validPreviewSubject(a+","+b,a)).toBe(true);
     expect(validPreviewSubject(a+","+b,b)).toBe(true);

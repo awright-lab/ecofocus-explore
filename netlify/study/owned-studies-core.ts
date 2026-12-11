@@ -19,6 +19,7 @@ const maxBody = 192 * 1024, maxFile = 64 * 1024;
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
 let keyUrl = "";
 let previewPool: pg.Pool | undefined;
+let alphaPool: pg.Pool | undefined;
 let fixturePool: pg.Pool | undefined;
 
 function studyProvider(privatePreview: boolean) {
@@ -49,12 +50,18 @@ async function identity(authorization: string | undefined, privatePreview: boole
   } catch { return null; }
 }
 
-export async function serveOwnedStudies(event: HandlerEvent, privatePreview: boolean, connectionString: string) {
+export function validAlphaSubject(setting: string | undefined, subject: string) {
+  const subjects = setting?.split(",") ?? [];
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  return subjects.length === 1 && uuid.test(subjects[0]) && subjects[0] === subject;
+}
+
+export async function serveOwnedStudies(event: HandlerEvent, privatePreview: boolean, connectionString: string, alpha = false) {
   if (!["GET", "POST", "PUT"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
   let owner;
   try { owner = await identity(event.headers.authorization ?? event.headers.Authorization, privatePreview); }
   catch { return unavailable(); }
-  if (!owner || (privatePreview && !validPreviewSubject(process.env.EXPLORE_PR25_TEST_SUBJECTS, owner.subject)))
+  if (!owner || (privatePreview && !(alpha ? validAlphaSubject(process.env.EXPLORE_ALPHA_SUBJECTS, owner.subject) : validPreviewSubject(process.env.EXPLORE_PR25_TEST_SUBJECTS, owner.subject))))
     return json(401, { error: "Sign in required." });
   const id = event.queryStringParameters?.id;
   const recovery = event.queryStringParameters?.recovery;
@@ -63,10 +70,10 @@ export async function serveOwnedStudies(event: HandlerEvent, privatePreview: boo
   try {
     const supabase = studyProvider(privatePreview) === "insightcanvas-supabase";
     const previewConfig = () => privatePreviewPoolConfig(connectionString, owner.issuer,
-      process.env.EXPLORE_PR25_POOLER_HOST ?? "", "explore_pr25_study_service");
+      process.env.EXPLORE_PR25_POOLER_HOST ?? "", alpha ? "explore_alpha_study_service" : "explore_pr25_study_service");
     const table = supabase ? "explore_study_private.owned_studies" : "owned_studies";
     const pool = privatePreview
-      ? (previewPool ??= new pg.Pool(previewConfig()))
+      ? (alpha ? (alphaPool ??= new pg.Pool(previewConfig())) : (previewPool ??= new pg.Pool(previewConfig())))
       : (fixturePool ??= new pg.Pool({ connectionString, max: 2 }));
     const localResumableEnabled = (() => {
       try { const url = new URL(connectionString || ""); return !privatePreview && process.env.EXPLORE_RESUMABLE_LOCAL === "1" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname); }

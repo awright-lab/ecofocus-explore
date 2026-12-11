@@ -5,7 +5,9 @@ export interface SessionAdapter {
   subscribe(listener: () => void): () => void;
   signIn(): Promise<void>;
   signInWithPassword?(email: string, password: string): Promise<void>;
+  acceptInviteWithCode?(email: string, code: string): Promise<void>;
   signOut(): Promise<void>;
+  setPassword?(password: string): Promise<void>;
   /** Required only by the local server-study experiment. Never embed a credential in an identity. */
   getAccessToken?(): Promise<string>;
 }
